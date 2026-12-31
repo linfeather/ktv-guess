@@ -78,6 +78,18 @@ The lifelines follow the TV show 百萬大歌星: three choices (`Q`), two chara
 
 其他：`空白鍵` 播放／暫停，`←` `→` 倒退／快轉 5 秒，`↑` `↓` 音量，`V` 遮住／顯示影片，`S` 分數，`Esc` 取消出題，`P` 回上一首。
 
+## 沒在玩的時候：MV 輪播 / MV rotation, for when no game is on
+
+按 `M`，或後台右上角的「MV 輪播」。電視會一支接一支播完整的 MV，左下角寫著歌名、歌手和年份；一支播完自己接下一支。
+
+- `N` 下一支，`P` 上一支，`空白鍵` 暫停，`↑` `↓` 音量。
+- 想點歌：在後台「歌單」的搜尋框打歌名或歌手，點那一首，電視就改播它。
+- 再按一次 `M` 回到遊戲。玩到一半的那首歌和題目都還在，先暫停著；按 `空白鍵` 繼續，或 `N` 下一首。
+
+輪播播過的歌不算「出過」，遊戲之後照樣會抽到；遊戲接下來要抽的 150 首，輪播會先避開，從其他歌裡隨機播。歌曲進行到一半時，第一次按 `M` 只會提醒，再按一次才開始（`M` 就在 `N` 旁邊）。輪播時電視上的分數會先收起來，也不能出題。
+
+Press `M` (or 「MV 輪播」 at the top right of the host console) and the TV plays whole music videos one after another, with the title, singer and year on a small sign. `N` skips, `P` goes back, the space bar pauses, and a click on any song in the host console's list plays that one. Press `M` again to return to the game: a song or question that was in progress comes back where it was, paused. Songs shown this way are not used up, and the rotation keeps away from the 150 songs the game draws next, playing the others in a shuffled mix. In the middle of a song the first `M` only asks for a second press, because `M` sits next to `N`.
+
 ## 歌詞時間不準的時候 / When the music stops at the wrong moment
 
 每首歌在歌單裡有一個記號：實心綠點是歌詞時間已經和這支影片對好，半黃是「需對時」，空心是當場才查，紅色方塊是這台電腦播不了。
@@ -97,11 +109,21 @@ If a line lights up in the host console at the wrong time, press 對時 next to 
 
 ## 加歌 / Adding songs
 
-後台「歌單管理」，一行一首：
+後台「歌單管理」，一行貼一個 YouTube 連結，按「加入這些歌」。歌名、歌手和年份會自動查，一首大約 2 秒：
+
+```
+https://www.youtube.com/watch?v=xxxxxxxxxxx
+```
+
+查錯了，或想自己寫，就在連結後面補上，再加一次會改掉原本的：
 
 ```
 https://www.youtube.com/watch?v=xxxxxxxxxxx | 歌名 | 歌手 | 2012
 ```
+
+YouTube 查不到、或不准在別的網站播放的影片不會加進去，會留在框裡。自己加的歌存在這台電腦的這個瀏覽器裡。
+
+A bare YouTube link is enough: the console reads the video's own title through YouTube's oEmbed endpoint and asks the iTunes catalogue (Taiwan store) for the proper names and the year. Write `| title | artist | year` after the link to set them yourself or to correct a wrong guess. Songs you add are kept in this browser on this computer.
 
 內建歌單在 `songs.js`，可以直接改。每首的欄位：`yt` 影片代碼、`title`、`artist`、`year`、`start`（從第幾秒開始播）、`lrc`（LRCLIB 的歌詞編號）、`sync`（`ok` 或 `check`）。
 

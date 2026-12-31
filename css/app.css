@@ -105,6 +105,8 @@ body[data-cover="off"] #card .card-row .v { font-family: var(--round); font-weig
 body[data-cover="off"] #card .card-title .v { font-family: var(--display); font-weight: 900; font-size: 5.2vh; color: var(--sign); }
 body[data-cover="off"][data-phase="title"] #card { display: none; }   /* an advert or a peek before the title is out: nothing to show yet */
 body[data-cover="off"] #card .card-row:nth-child(3) { display: none; }
+#card .yr { margin-left: .7em; font-weight: 500; }   /* MV rotation: the year sits after the singer on the small sign */
+body[data-cover="on"] #card .yr { display: none; }
 
 /* one lantern per character (or per English word): a star while hidden, lit once revealed */
 .u { position: relative; display: inline-flex; align-items: center; justify-content: center; vertical-align: middle; min-width: 1.38em; height: 1.5em; margin: .2em .04em .36em; border-radius: 46% / 40%; font-family: var(--display); font-weight: 900; line-height: 1; }
@@ -232,6 +234,7 @@ body[data-view="host"] { font-size: 16px; line-height: 1.45; background: linear-
 #hConn { padding: .22em .9em; border-radius: 99em; font-weight: 800; font-size: .9em; background: #5a1620; color: #ffd6d0; }
 #hConn[data-ok="1"] { background: #0e3b37; color: #b4f1e9; }
 .h-top-actions { margin-left: auto; display: flex; gap: 8px; flex-wrap: wrap; }
+#host #hJuke.on { background: var(--teal-deep); border-color: var(--teal); color: #eafffb; }
 
 #hErr { margin-bottom: 12px; padding: 12px 16px; border-radius: 8px; background: var(--cream); color: var(--ink); border-left: 10px solid var(--sign); font-weight: 800; display: flex; gap: 12px; align-items: center; flex-wrap: wrap; }
 #host #hErr button { background: var(--sign); border-color: var(--sign); color: var(--cream); }
