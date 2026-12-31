@@ -1,0 +1,337 @@
+/*
+ * KTV 猜歌趴 — pure game logic (no DOM, no network).
+ * Runs in the browser as window.KTVCore and in Node for the unit tests.
+ */
+(function (root, factory) {
+  if (typeof module === 'object' && module.exports) module.exports = factory();
+  else root.KTVCore = factory();
+})(typeof self !== 'undefined' ? self : this, function () {
+  'use strict';
+
+  // ------------------------------------------------------------------ LRC
+  var TIME_TAG = /^\[(\d{1,3}):(\d{1,2})(?:[.:](\d{1,3}))?\]/;
+  var META_TAG = /^\[([a-zA-Z#]+):([^\]]*)\]\s*$/;
+
+  /** Parse LRC text into time-sorted { t (seconds), text } entries. Blank timed lines are kept. */
+  function parseLrc(source) {
+    var out = [];
+    var offsetMs = 0;
+    String(source || '').split(/\r?\n/).forEach(function (raw) {
+      var line = raw.trim();
+      if (!line) return;
+      var meta = line.match(META_TAG);
+      if (meta) {
+        if (meta[1].toLowerCase() === 'offset') offsetMs = parseInt(meta[2], 10) || 0;
+        return;
+      }
+      var times = [];
+      var m;
+      while ((m = line.match(TIME_TAG))) {
+        var frac = m[3] ? parseInt(m[3], 10) / Math.pow(10, m[3].length) : 0;
+        times.push(parseInt(m[1], 10) * 60 + parseInt(m[2], 10) + frac);
+        line = line.slice(m[0].length);
+      }
+      if (!times.length) return;
+      var text = line.replace(/<\d{1,3}:\d{1,2}(?:[.:]\d{1,3})?>/g, '').trim();
+      times.forEach(function (t) { out.push({ t: t, text: text }); });
+    });
+    if (offsetMs) out.forEach(function (l) { l.t = Math.max(0, Math.round((l.t - offsetMs / 1000) * 1000) / 1000); });
+    out.sort(function (a, b) { return a.t - b.t; });
+    return { lines: out, offsetMs: offsetMs };
+  }
+
+  // ------------------------------------------------------------ tokenising
+  var RE_CJK = /[\p{Script=Han}\p{Script=Hiragana}\p{Script=Katakana}\p{Script=Hangul}\p{Script=Bopomofo}]/u;
+  var RE_WORD = /[A-Za-z0-9\u00C0-\u024F]/;
+  var RE_JOIN = /['’\-]/;
+
+  /**
+   * Split a line into display tokens.
+   * k = 'u' : one countable unit (a CJK character, or a whole Latin word / number)
+   * k = 'g' : a gap (spaces and punctuation), never at the edges, never doubled
+   */
+  function tokenize(text) {
+    var chars = Array.from(String(text || ''));
+    var tokens = [];
+    var i = 0;
+    function gap() {
+      if (tokens.length && tokens[tokens.length - 1].k !== 'g') tokens.push({ s: ' ', k: 'g' });
+    }
+    while (i < chars.length) {
+      var ch = chars[i];
+      if (RE_CJK.test(ch)) {
+        tokens.push({ s: ch, k: 'u' });
+        i++;
+      } else if (RE_WORD.test(ch)) {
+        var word = ch;
+        i++;
+        while (i < chars.length) {
+          if (RE_WORD.test(chars[i])) { word += chars[i]; i++; }
+          else if (RE_JOIN.test(chars[i]) && i + 1 < chars.length && RE_WORD.test(chars[i + 1])) { word += chars[i] + chars[i + 1]; i += 2; }
+          else break;
+        }
+        tokens.push({ s: word, k: 'u' });
+      } else {
+        gap();
+        i++;
+      }
+    }
+    if (tokens.length && tokens[tokens.length - 1].k === 'g') tokens.pop();
+    return tokens;
+  }
+
+  function countUnits(text) {
+    var n = 0;
+    tokenize(text).forEach(function (t) { if (t.k === 'u') n++; });
+    return n;
+  }
+
+  // ------------------------------------------------------- line classifying
+  var RE_CREDIT = new RegExp(
+    '^\\s*(作詞|作词|填詞|填词|詞曲|词曲|詞|词|作曲|曲|編曲|编曲|編|编|製作人?|制作人?|監製|监制|演唱|原唱|主唱|歌手|' +
+    '合聲|和聲|和声|合音|吉他|貝斯|贝斯|鼓手?|鍵盤|键盘|鋼琴|钢琴|弦樂|弦乐|混音|錄音|录音|母帶|母带|出品|發行|发行|企劃|企划|統籌|统筹|' +
+    'OP|SP|ISRC|lyrics?|lyricist|composer|composed|music|arranger|arranged|arrangement|producer|produced|written|' +
+    'vocals?|guitars?|bass|drums|mix(?:ing|ed)?|master(?:ing|ed)?)(\\s+by)?\\s*[:：]', 'i');
+  var RE_BRACKETED = /^[(（\[【〈《「『].*[)）\]】〉》」』]$/;
+  var RE_STAGE = /^(music|instrumental|intro|outro|interlude|間奏|间奏|前奏|尾奏|過門|过门)$/i;
+  var RE_SPEAKER = /^(?:[\p{Script=Han}]{1,3}|[A-Za-z.]{1,10})(?:\s*[&＆+\/、]\s*(?:[\p{Script=Han}]{1,3}|[A-Za-z.]{1,10}))*\s*[:：]\s*(?=\S)/u;
+
+  /** Decide what a line is. Returns { kind: 'lyric' | 'credit' | 'note' | 'empty', text } with speaker labels removed. */
+  function classifyLine(raw) {
+    var text = String(raw || '').replace(/\u3000/g, ' ').trim();
+    if (!text) return { kind: 'empty', text: '' };
+    if (RE_CREDIT.test(text)) return { kind: 'credit', text: text };
+    if (RE_BRACKETED.test(text) || RE_STAGE.test(text)) return { kind: 'note', text: text };
+    var stripped = text.replace(RE_SPEAKER, '').trim();
+    if (stripped !== text && stripped) text = stripped;
+    if (countUnits(text) === 0) return { kind: 'empty', text: text };
+    if (/[:：]/.test(text) || /\S\s+[-–—]\s+\S/.test(text)) return { kind: 'note', text: text };
+    return { kind: 'lyric', text: text };
+  }
+
+  /**
+   * Turn parsed LRC entries into the game's line list.
+   * Each line: { i, t, end, text, n (unit count), kind, ok (usable as a question) }.
+   */
+  function buildLines(parsed, opts) {
+    opts = opts || {};
+    var minLen = opts.minLen == null ? 4 : opts.minLen;
+    var maxLen = opts.maxLen == null ? 14 : opts.maxLen;
+    var lines = [];
+    var lastT = null;
+    (parsed || []).forEach(function (entry, idx) {
+      var c = classifyLine(entry.text);
+      if (c.kind === 'empty') return;
+      if (lastT !== null && Math.abs(entry.t - lastT) < 0.005) return; // translation line on the same timestamp
+      lastT = entry.t;
+      var end = null;
+      for (var j = idx + 1; j < parsed.length; j++) {
+        if (parsed[j].t > entry.t + 0.005) { end = parsed[j].t; break; }
+      }
+      var n = countUnits(c.text);
+      lines.push({ i: lines.length, t: entry.t, end: end, text: c.text, n: n, kind: c.kind, ok: c.kind === 'lyric' && n >= minLen && n <= maxLen });
+    });
+    return lines;
+  }
+
+  /** Index of the line that has started most recently at lyric time t, or -1. */
+  function lineIndexAt(lines, t) {
+    var idx = -1;
+    for (var i = 0; i < lines.length; i++) {
+      if (lines[i].t <= t) idx = i; else break;
+    }
+    return idx;
+  }
+
+  // --------------------------------------------------------- target picking
+  function eligible(lines, now, minAhead, exclude) {
+    return lines.filter(function (l) { return l.ok && l.t - now >= minAhead && !(exclude && exclude.has(l.i)); });
+  }
+
+  /** First usable line that starts at least minAhead seconds after `now`. */
+  function nextTarget(lines, now, opts) {
+    opts = opts || {};
+    var c = eligible(lines, now, opts.minAhead == null ? 2 : opts.minAhead, opts.exclude);
+    return c.length ? c[0].i : -1;
+  }
+
+  /** A random usable line between minAhead and maxAhead seconds from `now` (falls back to the next one after that). */
+  function pickTarget(lines, now, opts, rng) {
+    opts = opts || {};
+    rng = rng || Math.random;
+    var minAhead = opts.minAhead == null ? 4 : opts.minAhead;
+    var maxAhead = opts.maxAhead == null ? 30 : opts.maxAhead;
+    var c = eligible(lines, now, minAhead, opts.exclude);
+    if (!c.length && opts.exclude && opts.exclude.size) c = eligible(lines, now, minAhead, null);
+    if (!c.length) return -1;
+    var win = c.filter(function (l) { return l.t - now <= maxAhead; });
+    if (!win.length) return c[0].i;
+    return win[Math.min(win.length - 1, Math.floor(rng() * win.length))].i;
+  }
+
+  /** Video time at which to stop so that `line` is the next thing sung. offset = video time minus lyric time. */
+  function pauseAt(line, offset, lead) {
+    return Math.max(0, line.t + (offset || 0) - (lead || 0));
+  }
+
+  /** Random index that is still hidden in a revealed[] array, or -1. */
+  function pickHidden(revealed, rng) {
+    var hidden = [];
+    revealed.forEach(function (r, i) { if (!r) hidden.push(i); });
+    if (!hidden.length) return -1;
+    return hidden[Math.min(hidden.length - 1, Math.floor((rng || Math.random)() * hidden.length))];
+  }
+
+  // -------------------------------------------------------- lyrics records
+  /** Choose the best lyrics record for a video of the given length. */
+  function chooseRecord(records, videoDur) {
+    records = (records || []).filter(Boolean);
+    var synced = records.filter(function (r) { return r.syncedLyrics && !r.instrumental; });
+    var known = videoDur > 0;
+    if (synced.length) {
+      var best = synced[0];
+      if (known) {
+        synced.forEach(function (r) {
+          if (Math.abs((r.duration || 0) - videoDur) < Math.abs((best.duration || 0) - videoDur)) best = r;
+        });
+      }
+      return { record: best, delta: known ? Math.abs((best.duration || 0) - videoDur) : null, synced: true };
+    }
+    var plain = records.filter(function (r) { return r.plainLyrics && !r.instrumental; })[0];
+    if (!plain) return null;
+    return { record: plain, delta: known ? Math.abs((plain.duration || 0) - videoDur) : null, synced: false };
+  }
+
+  // ------------------------------------------------------------------ clock
+  /** Smooths the player's coarse time reports into a continuous estimate. */
+  function makeClock() {
+    var lastT = 0, stamp = 0, playing = false, rate = 1;
+    return {
+      sample: function (t, nowMs, isPlaying, playbackRate) {
+        if (Math.abs(t - lastT) > 1e-4) { lastT = t; stamp = nowMs; }
+        else if (isPlaying && !playing) { stamp = nowMs; }
+        playing = !!isPlaying;
+        if (playbackRate > 0) rate = playbackRate;
+      },
+      now: function (nowMs) {
+        if (!playing) return lastT;
+        return lastT + Math.min(Math.max(0, (nowMs - stamp) / 1000) * rate, 0.75);
+      },
+    };
+  }
+
+  // --------------------------------------------------------------- YouTube
+  var RE_YT_ID = /^[A-Za-z0-9_-]{11}$/;
+
+  function parseYouTubeId(input) {
+    var s = String(input || '').trim();
+    if (!s) return null;
+    if (RE_YT_ID.test(s)) return s;
+    var url;
+    try { url = new URL(/^https?:\/\//i.test(s) ? s : 'https://' + s); } catch (e) { return null; }
+    var host = url.hostname.replace(/^www\./, '').replace(/^m\./, '').replace(/^music\./, '');
+    var id = null;
+    if (host === 'youtu.be') id = url.pathname.split('/')[1];
+    else if (host === 'youtube.com' || host === 'youtube-nocookie.com') {
+      if (url.pathname === '/watch') id = url.searchParams.get('v');
+      else {
+        var m = url.pathname.match(/^\/(?:embed|shorts|live|v)\/([^/?#]+)/);
+        if (m) id = m[1];
+      }
+    }
+    return id && RE_YT_ID.test(id) ? id : null;
+  }
+
+  /** Read rows of "link | title | artist | year" (| or ｜ or tab) into song objects. */
+  function parseSongLines(text) {
+    var songs = [];
+    String(text || '').split(/\r?\n/).forEach(function (row) {
+      var parts = row.split(/[|｜\t]/).map(function (p) { return p.trim(); });
+      var yt = parseYouTubeId(parts[0]);
+      if (!yt) return;
+      var year = parseInt(parts[3], 10);
+      songs.push({ yt: yt, title: parts[1] || '', artist: parts[2] || '', year: year > 1900 && year < 2100 ? year : null });
+    });
+    return songs;
+  }
+
+  // ------------------------------------------------------------------ misc
+  function fmtTime(sec) {
+    sec = Math.max(0, Math.floor(sec || 0));
+    var s = sec % 60;
+    return Math.floor(sec / 60) + ':' + (s < 10 ? '0' : '') + s;
+  }
+
+  function mulberry32(seed) {
+    var a = seed >>> 0;
+    return function () {
+      a = (a + 0x6D2B79F5) >>> 0;
+      var t = a;
+      t = Math.imul(t ^ (t >>> 15), t | 1);
+      t ^= t + Math.imul(t ^ (t >>> 7), t | 61);
+      return ((t ^ (t >>> 14)) >>> 0) / 4294967296;
+    };
+  }
+
+  function shuffle(list, rng) {
+    var a = list.slice();
+    rng = rng || Math.random;
+    for (var i = a.length - 1; i > 0; i--) {
+      var j = Math.floor(rng() * (i + 1));
+      var tmp = a[i]; a[i] = a[j]; a[j] = tmp;
+    }
+    return a;
+  }
+
+  /**
+   * The order songs are drawn in, as a list of video ids. With bestFirst, songs whose
+   * lyric timing is matched to the video ("ok") come first, then the ones to check,
+   * then the rest; shuffling mixes inside a group, never across groups.
+   */
+  function playOrder(songs, opts) {
+    opts = opts || {};
+    var ids = function (list) {
+      var out = list.map(function (s) { return s.yt; });
+      return opts.shuffle ? shuffle(out, opts.rng) : out;
+    };
+    if (!opts.bestFirst) return ids(songs);
+    var groups = [[], [], []];
+    songs.forEach(function (s) { groups[s.sync === 'ok' ? 0 : s.sync === 'check' ? 1 : 2].push(s); });
+    return ids(groups[0]).concat(ids(groups[1]), ids(groups[2]));
+  }
+
+  var SIMP_ONLY ='们这说爱时会对没来还让过样开见离个为么难听谁边远亲岁泪梦飞风云电话认识总应该双欢乐声张长门问间关东车马鸟鱼书画学习当处实现发头几后给请谢记忆题热场机变带红绿蓝丽单纯灯轻静惯坚强终于';
+  var TRAD_ONLY = '們這說愛時會對沒來還讓過樣開見離個為麼難聽誰邊遠親歲淚夢飛風雲電話認識總應該雙歡樂聲張長門問間關東車馬鳥魚書畫學習當處實現發頭幾後給請謝記憶題熱場機變帶紅綠藍麗單純燈輕靜慣堅強終於';
+
+  /** True when the text is written with Simplified Chinese characters. */
+  function looksSimplified(text) {
+    var s = 0, t = 0;
+    Array.from(String(text || '')).forEach(function (ch) {
+      if (SIMP_ONLY.indexOf(ch) >= 0) s++;
+      else if (TRAD_ONLY.indexOf(ch) >= 0) t++;
+    });
+    return s > t;
+  }
+
+  return {
+    parseLrc: parseLrc,
+    tokenize: tokenize,
+    countUnits: countUnits,
+    classifyLine: classifyLine,
+    buildLines: buildLines,
+    lineIndexAt: lineIndexAt,
+    nextTarget: nextTarget,
+    pickTarget: pickTarget,
+    pauseAt: pauseAt,
+    pickHidden: pickHidden,
+    chooseRecord: chooseRecord,
+    makeClock: makeClock,
+    parseYouTubeId: parseYouTubeId,
+    parseSongLines: parseSongLines,
+    fmtTime: fmtTime,
+    mulberry32: mulberry32,
+    shuffle: shuffle,
+    playOrder: playOrder,
+    looksSimplified: looksSimplified,
+  };
+});

@@ -1,0 +1,295 @@
+<!DOCTYPE html>
+<html lang="zh-Hant">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>KTV 猜歌趴</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Noto+Sans+TC:wght@400;500;700;900&family=Unbounded:wght@500;800&display=swap" rel="stylesheet">
+<link href="https://fonts.googleapis.com/css2?family=Huninn&display=swap" rel="stylesheet">
+<link rel="stylesheet" href="css/app.css">
+</head>
+<body data-view="stage" data-phase="lobby" data-cover="on" data-playing="0">
+<script>document.body.dataset.view = new URLSearchParams(location.search).get('view') === 'host' ? 'host' : 'stage';</script>
+
+<!-- ============================ 大螢幕 (stage) ============================ -->
+<main id="stage">
+  <div id="video"><div id="yt"></div></div>
+
+  <div id="cover" aria-hidden="true">
+    <div class="eq" id="eq"></div>
+  </div>
+
+  <header id="strip">
+    <div id="roundNo"></div>
+    <div id="modeLabel"></div>
+    <div id="scores"></div>
+    <div id="nyeChip" hidden></div>
+  </header>
+
+  <section id="card">
+    <div class="card-row card-title"><span class="k">歌名</span><span class="v" id="cTitle"></span></div>
+    <div class="card-row"><span class="k">演唱</span><span class="v" id="cArtist"></span></div>
+    <div class="card-row"><span class="k">年份</span><span class="v" id="cYear"></span></div>
+  </section>
+
+  <section id="subs">
+    <div id="subLead"></div>
+    <div id="subMain"></div>
+    <div id="subCount" hidden><span class="pre">共</span><b id="subCountN"></b><span class="post">個字</span><small id="subCountNote"></small></div>
+  </section>
+
+  <section id="lobby">
+    <h1 class="logo">KTV 猜歌趴</h1>
+    <p class="lobby-line">聽前奏猜歌名，再接下一句歌詞</p>
+    <p class="lobby-sub" id="lobbySub"></p>
+  </section>
+
+  <section id="endScreen" hidden>
+    <h1 class="logo">全部唱完了</h1>
+    <div id="endScores"></div>
+  </section>
+
+  <div id="stageMsg" role="status"></div>
+
+  <nav id="bar" aria-label="主持人控制列">
+    <button data-cmd="next" title="N">下一首</button>
+    <button data-cmd="space" title="空白鍵">播放／暫停</button>
+    <button data-cmd="hint" data-arg='{"k":"y"}' title="1">年份</button>
+    <button data-cmd="hint" data-arg='{"k":"a"}' title="2">歌手</button>
+    <button data-cmd="hint" data-arg='{"k":"n"}' title="3">字數</button>
+    <button data-cmd="reveal" title="R">公布歌名</button>
+    <button data-cmd="lyricRandom" title="L">隨機出歌詞題</button>
+    <button data-cmd="lyricNext" title="K">下一句出題</button>
+    <button data-cmd="lyricHint" title="H">提示一字</button>
+    <button data-cmd="enter" title="Enter">公布答案</button>
+    <button data-cmd="scoresToggle" title="S">分數</button>
+    <button data-cmd="fullscreen" title="F">全螢幕</button>
+    <button id="barHost">開後台</button>
+  </nav>
+
+  <div id="startOverlay">
+    <div class="start-box">
+      <h1 class="logo">KTV 猜歌趴</h1>
+      <ol class="start-steps">
+        <li>把這個視窗拖到投影的螢幕，按 <kbd>F</kbd> 進入全螢幕。</li>
+        <li>按「開啟主持人後台」，後台視窗留在你自己的螢幕。</li>
+        <li>按「開始」。之後用後台的按鈕或鍵盤控制。</li>
+      </ol>
+      <div class="start-actions">
+        <button id="startBtn" class="btn-primary">開始</button>
+        <button id="openHostBtn" class="btn-ghost">開啟主持人後台</button>
+      </div>
+      <p class="start-note" id="startNote"></p>
+    </div>
+  </div>
+
+  <div id="nyeBanner" hidden></div>
+</main>
+
+<!-- ============================ 主持人後台 (host) ============================ -->
+<main id="host">
+  <header class="h-top">
+    <div class="h-brand">KTV 猜歌趴<span>主持人後台</span></div>
+    <div id="hConn" data-ok="0">尚未連到大螢幕</div>
+    <div class="h-top-actions">
+      <button data-act="openStage">開啟大螢幕視窗</button>
+      <button data-act="dlg" data-dlg="songsDlg">歌單管理</button>
+      <button data-act="dlg" data-dlg="setDlg">設定</button>
+      <button data-act="dlg" data-dlg="helpDlg">快捷鍵</button>
+    </div>
+  </header>
+
+  <div id="hErr" hidden></div>
+  <div id="hToast" hidden></div>
+
+  <section class="h-now">
+    <div class="h-now-main">
+      <div id="hRound"></div>
+      <div id="hTitle">還沒開始</div>
+      <div class="h-sub"><span id="hArtist"></span><span id="hYear"></span></div>
+      <div id="hBadges"></div>
+    </div>
+    <div class="h-now-side">
+      <div id="hNext"></div>
+      <button data-cmd="next" class="btn-primary big">下一首 <kbd>N</kbd></button>
+    </div>
+  </section>
+
+  <section class="h-transport">
+    <button data-cmd="restart" title="從這首的起點重播">從頭 <kbd>0</kbd></button>
+    <button data-cmd="seekBy" data-arg='{"d":-10}'>−10 秒</button>
+    <button data-cmd="space" id="hPlay" class="btn-strong">播放 <kbd>空白鍵</kbd></button>
+    <button data-cmd="seekBy" data-arg='{"d":10}'>+10 秒</button>
+    <span id="hTime">0:00 / 0:00</span>
+    <input type="range" id="hSeek" min="0" max="1000" value="0" aria-label="播放位置">
+    <label class="h-vol">音量 <input type="range" id="hVol" min="0" max="100" value="100" aria-label="音量"></label>
+  </section>
+
+  <div class="h-grid">
+    <div class="h-col">
+      <section class="h-panel">
+        <h2>第一關：猜歌名</h2>
+        <div class="btnrow">
+          <button data-cmd="hint" data-arg='{"k":"y"}'>提示年份 <kbd>1</kbd></button>
+          <button data-cmd="hint" data-arg='{"k":"a"}'>提示歌手 <kbd>2</kbd></button>
+          <button data-cmd="hint" data-arg='{"k":"n"}'>提示字數 <kbd>3</kbd></button>
+        </div>
+        <div class="btnrow">
+          <button data-cmd="reveal" class="btn-gold">公布歌名 <kbd>R</kbd></button>
+          <button data-cmd="peek" id="hPeek">顯示影片 <kbd>V</kbd></button>
+        </div>
+      </section>
+
+      <section class="h-panel">
+        <h2>第二關：接下一句歌詞</h2>
+        <div id="hLyrStatus" class="h-status"></div>
+        <div class="btnrow">
+          <button data-cmd="lyricRandom" class="btn-strong">隨機出題 <kbd>L</kbd></button>
+          <button data-cmd="lyricNext">下一句就出題 <kbd>K</kbd></button>
+          <button data-cmd="lyricCancel">取消 <kbd>Esc</kbd></button>
+        </div>
+        <div id="hChBox" class="h-ch" data-lp="">
+          <div id="hChState">還沒出題</div>
+          <div id="hCh"></div>
+          <div class="btnrow">
+            <button data-cmd="lyricHint">提示一個字 <kbd>H</kbd></button>
+            <button data-cmd="lyricReveal" class="btn-gold">公布答案 <kbd>Enter</kbd></button>
+            <button data-cmd="lyricContinue">繼續播放 <kbd>空白鍵</kbd></button>
+          </div>
+        </div>
+        <form id="hManualForm" class="h-manual">
+          <input id="hManual" type="text" autocomplete="off" placeholder="自己出題：打歌詞，或只打字數（例如 7）">
+          <button type="submit">暫停並出題</button>
+        </form>
+      </section>
+
+      <section class="h-panel">
+        <h2>分數 <button data-cmd="scoresToggle" class="btn-mini" id="hScoresToggle">大螢幕顯示中</button></h2>
+        <div id="hTeams"></div>
+        <div class="btnrow">
+          <button data-cmd="teamAdd" class="btn-mini">加一隊</button>
+          <button data-act="scoresReset" class="btn-mini">分數歸零</button>
+        </div>
+      </section>
+    </div>
+
+    <div class="h-col">
+      <section class="h-panel h-lyrics">
+        <h2>這首的歌詞<span class="h-note">只有後台看得到</span></h2>
+        <div id="hSync" class="h-sync">
+          <span>歌詞時間校正 <b id="hOff">0.00</b> 秒</span>
+          <button data-cmd="offsetBy" data-arg='{"d":-1}'>−1</button>
+          <button data-cmd="offsetBy" data-arg='{"d":-0.25}'>−0.25</button>
+          <button data-cmd="offsetBy" data-arg='{"d":0.25}'>+0.25</button>
+          <button data-cmd="offsetBy" data-arg='{"d":1}'>+1</button>
+          <button data-cmd="offsetSet" data-arg='{"v":0}'>歸零</button>
+          <button data-cmd="offsetTap" title="聽到某一句開唱的瞬間按下">對時 <kbd>T</kbd></button>
+          <button data-act="dlg" data-dlg="lyrDlg">換歌詞…</button>
+        </div>
+        <p class="h-hint" id="hSyncHint">亮起來的那一句應該跟正在唱的一樣。不一樣的話：聽到某一句開唱的瞬間，按那一句右邊的「對時」。</p>
+        <div id="hLines" class="h-lines"></div>
+      </section>
+    </div>
+
+    <div class="h-col">
+      <section class="h-panel h-songs">
+        <h2>歌單 <span id="hSongCount" class="h-note"></span></h2>
+        <input id="hFilter" type="search" placeholder="搜尋歌名或歌手" autocomplete="off">
+        <div id="hSongs" class="h-songlist"></div>
+      </section>
+    </div>
+  </div>
+
+  <dialog id="setDlg">
+    <form method="dialog">
+      <h2>設定</h2>
+      <fieldset>
+        <legend>出哪些歌</legend>
+        <label><input type="checkbox" data-set="eraA"> 2005–2009</label>
+        <label><input type="checkbox" data-set="eraB"> 2010–2014</label>
+        <label><input type="checkbox" data-set="eraC"> 2015–2020</label>
+        <label><input type="checkbox" data-set="onlySynced"> 只出歌詞已同步的歌</label>
+        <label><input type="checkbox" data-set="shuffle"> 隨機順序</label>
+        <label><input type="checkbox" data-set="bestFirst"> 歌詞已對好時間的歌先出，其餘排後面</label>
+      </fieldset>
+      <fieldset>
+        <legend>播放</legend>
+        <label><input type="checkbox" data-set="autoplay"> 按「下一首」就直接開始播</label>
+        <label><input type="checkbox" data-set="autoSkip"> 播不出來的歌自動換下一首</label>
+        <label><input type="checkbox" data-set="sfx"> 出題與公布答案的音效</label>
+        <label><input type="checkbox" data-set="nye"> 大螢幕顯示跨年倒數</label>
+      </fieldset>
+      <fieldset>
+        <legend>猜歌詞</legend>
+        <label>音樂提早幾秒停 <input type="number" step="0.05" min="0" max="2" data-set="lead"></label>
+        <label>題目最少幾個字 <input type="number" step="1" min="1" max="20" data-set="minLen"></label>
+        <label>題目最多幾個字 <input type="number" step="1" min="2" max="40" data-set="maxLen"></label>
+        <label>隨機出題最遠往後幾秒 <input type="number" step="1" min="5" max="120" data-set="maxAhead"></label>
+        <label><input type="checkbox" data-set="showPrev"> 出題時顯示上一句歌詞</label>
+        <label><input type="checkbox" data-set="coverArmed"> 準備出題時就先遮住影片</label>
+        <label><input type="checkbox" data-set="karaoke"> 公布歌名後，大螢幕顯示正在唱的歌詞</label>
+        <label><input type="checkbox" data-set="toTrad"> 簡體歌詞自動轉成繁體</label>
+      </fieldset>
+      <div class="dlg-actions">
+        <button type="button" data-act="gameReset" class="btn-danger">重新開始這一場</button>
+        <button value="close" class="btn-primary">關閉</button>
+      </div>
+    </form>
+  </dialog>
+
+  <dialog id="songsDlg">
+    <form method="dialog">
+      <h2>歌單管理</h2>
+      <p>一行一首：<code>YouTube 連結 | 歌名 | 歌手 | 年份</code></p>
+      <textarea id="songsAddText" rows="5" placeholder="https://www.youtube.com/watch?v=xxxxxxxxxxx | 歌名 | 歌手 | 2012"></textarea>
+      <div class="dlg-actions">
+        <button type="button" data-act="songsAdd" class="btn-strong">加入這些歌</button>
+        <button type="button" data-act="songsExport">匯出歌單</button>
+        <button type="button" data-act="songsReset" class="btn-danger">還原成內建歌單</button>
+      </div>
+      <p id="songsMsg" class="h-hint"></p>
+      <p class="h-hint">在右邊歌單把滑鼠移到某一首，可以按「停用」讓它不被抽到。</p>
+      <div class="dlg-actions"><button value="close" class="btn-primary">關閉</button></div>
+    </form>
+  </dialog>
+
+  <dialog id="lyrDlg">
+    <form method="dialog">
+      <h2>換這首的歌詞</h2>
+      <p>有時間標記的 LRC 可以自動出題；純文字只能手動出題。</p>
+      <textarea id="lyrText" rows="10" placeholder="[00:12.30]第一句歌詞&#10;[00:16.80]第二句歌詞"></textarea>
+      <div class="dlg-actions">
+        <button type="button" data-act="lyricsPaste" class="btn-strong">使用貼上的歌詞</button>
+        <button type="button" data-act="lyricsRefetch">重新從歌詞庫抓</button>
+        <button value="close" class="btn-primary">關閉</button>
+      </div>
+    </form>
+  </dialog>
+
+  <dialog id="helpDlg">
+    <form method="dialog">
+      <h2>快捷鍵</h2>
+      <p>大螢幕視窗和後台視窗都可以按。</p>
+      <table class="keys">
+        <tr><td><kbd>N</kbd></td><td>下一首</td><td><kbd>空白鍵</kbd></td><td>播放／暫停，出題後是「繼續播」</td></tr>
+        <tr><td><kbd>1</kbd> <kbd>2</kbd> <kbd>3</kbd></td><td>提示年份／歌手／字數</td><td><kbd>R</kbd></td><td>公布歌名</td></tr>
+        <tr><td><kbd>L</kbd></td><td>隨機挑後面一句出題</td><td><kbd>K</kbd></td><td>下一句就出題</td></tr>
+        <tr><td><kbd>H</kbd></td><td>提示一個字</td><td><kbd>Enter</kbd></td><td>公布答案，再按一次繼續播</td></tr>
+        <tr><td><kbd>Esc</kbd></td><td>取消出題</td><td><kbd>V</kbd></td><td>遮住／顯示影片</td></tr>
+        <tr><td><kbd>←</kbd> <kbd>→</kbd></td><td>倒退／快轉 5 秒</td><td><kbd>↑</kbd> <kbd>↓</kbd></td><td>音量</td></tr>
+        <tr><td><kbd>0</kbd></td><td>這首從頭播</td><td><kbd>P</kbd></td><td>回上一首</td></tr>
+        <tr><td><kbd>T</kbd></td><td>歌詞對時</td><td><kbd>[</kbd> <kbd>]</kbd></td><td>歌詞時間 ∓0.25 秒</td></tr>
+        <tr><td><kbd>S</kbd></td><td>顯示／隱藏分數</td><td><kbd>F</kbd></td><td>全螢幕（大螢幕視窗）</td></tr>
+      </table>
+      <div class="dlg-actions"><button value="close" class="btn-primary">關閉</button></div>
+    </form>
+  </dialog>
+</main>
+
+<script src="js/core.js"></script>
+<script src="songs.js"></script>
+<script src="js/app.js"></script>
+</body>
+</html>
