@@ -53,7 +53,7 @@
     'q': ['choices'], 'w': ['lyricHint2'], 'e': ['sos'],
     'ArrowLeft': ['seekBy', { d: -5 }], 'ArrowRight': ['seekBy', { d: 5 }],
     'ArrowUp': ['volBy', { d: 5 }], 'ArrowDown': ['volBy', { d: -5 }],
-    '0': ['restart'], 's': ['scoresToggle'], 't': ['offsetTap'], 'f': ['fullscreen'],
+    '0': ['restart'], 's': ['scoresToggle'], 't': ['offsetTap'], 'f': ['fullscreen'], 'm': ['juke'],
     '[': ['offsetBy', { d: -0.25 }], ']': ['offsetBy', { d: 0.25 }],
   };
 
@@ -148,6 +148,7 @@
       ps: -1, t: 0, dur: 0, vol: store.get('ktv.vol', 100), err: null, blocked: false,
       lyr: { status: 'idle' }, off: 0, line: -1,
       ch: null, used: [], cap: null, topts: null, sos: null, ad: false,
+      juke: null, jukeAsk: false,
       teams: Array.isArray(saved.teams) && saved.teams.length ? saved.teams : [{ name: '紅隊', score: 0 }, { name: '白隊', score: 0 }],
       showScores: saved.showScores !== false,
       played: saved.played || {},
@@ -298,6 +299,7 @@
               S.ps = e.data;
               if (e.data === 1) { S.err = null; S.blocked = false; errStreak = 0; clearTimeout(blockTimer); }
               if (e.data !== -1) S.ad = false;   // the advert is over: cover the song again at once
+              if (e.data === 0 && S.juke && performance.now() - loadAt > 1500) { exec('next'); return; }   // an MV is over: on to the next
               markDirty();
               frame();
             },
@@ -336,26 +338,30 @@
       S.t = t;
     }
     function startOf(song) { var o = overrides[song.yt] || {}; return o.start != null ? o.start : song.start; }
-    function loadSong(i, at) {
+    /** Put a song on. `at`: where to start instead of the song's usual start; `cue`: load it without playing. */
+    function loadSong(i, at, cue) {
       var song = songs[i];
       if (!song || !ready) return;
+      var juke = !!S.juke;   // an MV of the rotation: shown, named, and none of the game's book-keeping
       var from = at != null ? at : startOf(song);
       clearUndo();
-      S.cur = i; S.ended = false; S.rev = false; S.lp = ''; S.peek = null;
+      S.cur = i; S.ended = false; S.rev = juke; S.lp = ''; S.peek = null;
       S.hints = { y: false, a: false, n: false };
       S.topts = null; S.toptsOff = null; S.sos = null; S.ad = false; adLast = 0; adRise = 0; loadAt = performance.now();
       S.err = null; S.blocked = false; S.ch = null; S.used = []; S.cap = null; S.line = -1; S.t = 0; S.dur = 0;
       lines = []; S.linesVer++;
-      S.played[song.yt] = 1;
-      if (hist[hist.length - 1] !== song.yt) hist.push(song.yt);
-      S.round = Object.keys(S.played).length;
+      if (!juke) {
+        S.played[song.yt] = 1;
+        if (hist[hist.length - 1] !== song.yt) hist.push(song.yt);
+        S.round = Object.keys(S.played).length;
+      }
       var o = overrides[song.yt] || {};
       S.off = o.off != null ? o.off : song.off;
       clock = C.makeClock();
       seekGuard = null;
       clearTimeout(blockTimer);
       clearTimeout(skipTimer);
-      if (S.set.autoplay) {
+      if (juke || (S.set.autoplay && !cue)) {
         player.loadVideoById({ videoId: song.yt, startSeconds: from });
         blockTimer = setTimeout(function () {
           if (S.cur === i && S.err == null && S.ps !== 1 && S.ps !== 2 && S.ps !== 3 && !S.ad) { S.blocked = true; markDirty(); }
@@ -363,9 +369,105 @@
       } else {
         player.cueVideoById({ videoId: song.yt, startSeconds: from });
       }
-      saveGame();
-      loadLyrics(song, false);
+      if (juke) { lyrToken++; S.lyr = { status: 'idle' }; }   // no questions here, so no lyrics either
+      else { saveGame(); loadLyrics(song, false); }
       refreshCounts();
+    }
+
+    // ---------------------------------------------------------- MV rotation
+    // For when no game is on: whole videos, one after another. It borrows the player and the
+    // song sign, but nothing shown here counts as played, so the game can still draw it.
+    var jukeQueue = [], jukeHist = [], jukeBack = null, jukeAsked = 0;
+    function jukeOk(song) { return !!song && song.on && !song.bad && eraOk(song); }
+    function jukeFill() {
+      if (!order.length) buildOrder();
+      jukeQueue = C.jukeOrder(songs.filter(jukeOk), order, S.played);
+    }
+    /** Position in the queue of the next MV that can be shown, or -1. */
+    function jukeAhead() {
+      for (var k = 0; k < jukeQueue.length; k++) {
+        var i = indexOfYt(jukeQueue[k]);
+        if (i >= 0 && i !== S.cur && jukeOk(songs[i])) return k;
+      }
+      return -1;
+    }
+    /** Take the next MV off the queue: its song index, or -1 when there is no other song. */
+    function jukePick() {
+      var k = jukeAhead();
+      if (k < 0) { jukeFill(); k = jukeAhead(); }
+      if (k < 0) return -1;
+      var i = indexOfYt(jukeQueue[k]);
+      jukeQueue.splice(0, k + 1);
+      return i;
+    }
+    /** Show song i as the MV now on; the one it replaces can be reached again with P. */
+    function jukeShow(i) {
+      var was = curSong();
+      if (was && was !== songs[i]) { jukeHist.push(was.yt); if (jukeHist.length > 60) jukeHist.shift(); }
+      loadSong(i, 0);
+    }
+    function jukeNext() {
+      var i = jukePick();
+      if (i >= 0) { jukeShow(i); return; }
+      if (curSong() && ready) { seek(0); player.playVideo(); }   // the only song there is: once more
+      else toast('歌單裡沒有可以播的歌', 'err');
+    }
+    function jukePrev() {
+      while (jukeHist.length) {
+        var i = indexOfYt(jukeHist.pop());
+        if (i < 0 || i === S.cur) continue;
+        var was = curSong();
+        if (was) jukeQueue.unshift(was.yt);   // N comes back to it
+        loadSong(i, 0);
+        return;
+      }
+      toast('前面沒有別支 MV 了', 'err');
+    }
+    /** No song on: the lobby, or the end screen. */
+    function clearSong() {
+      S.cur = -1; S.rev = false; S.lp = ''; S.ch = null; S.cap = null; S.peek = null;
+      S.hints = { y: false, a: false, n: false };
+      S.topts = null; S.toptsOff = null; S.sos = null; S.ad = false; S.err = null; S.blocked = false;
+      S.used = []; S.line = -1; S.t = 0; S.dur = 0;
+      lines = []; S.linesVer++; lyrToken++; S.lyr = { status: 'idle' };
+      clearTimeout(blockTimer); clearTimeout(skipTimer);
+      try { if (ready) player.stopVideo(); } catch (e) { /* ignore */ }
+    }
+    function jukeStart() {
+      var song = curSong(), wasEnded = S.ended;
+      var back = { ended: wasEnded };
+      if (song && !wasEnded) {   // a game song is on: remember all of it, to put it back afterwards
+        back.song = song.yt; back.t = S.t; back.used = S.used.slice();
+        back.s = JSON.stringify({ rev: S.rev, hints: S.hints, topts: S.topts, toptsOff: S.toptsOff || null, lp: S.lp, ch: S.ch });
+      }
+      // what the game has used since the last rotation goes to the back of the queue
+      jukeQueue = jukeQueue.filter(function (yt) { return !S.played[yt]; }).concat(jukeQueue.filter(function (yt) { return S.played[yt]; }));
+      var i = jukePick();
+      if (i < 0) { toast('歌單裡沒有可以播的歌', 'err'); return; }
+      jukeBack = back; jukeHist = [];
+      jukeAsked = 0; S.jukeAsk = false;
+      S.juke = { on: true };
+      undoWipe = true;
+      loadSong(i, 0);
+      toast('MV 輪播開始。N 下一支，P 上一支，再按 M 回到遊戲。');
+    }
+    function jukeEnd() {
+      var back = jukeBack || {};
+      S.juke = null; jukeBack = null; jukeHist = [];
+      jukeAsked = 0; S.jukeAsk = false;
+      undoWipe = true;
+      var i = back.song ? indexOfYt(back.song) : -1;
+      if (i < 0) {
+        clearSong();
+        S.ended = !!back.ended;
+        toast('MV 輪播結束。' + (S.ended ? '' : (S.round > 0 ? '按 N 播下一首。' : '按 N 開始第一首。')));
+        return;
+      }
+      var s = JSON.parse(back.s);
+      loadSong(i, back.t, true);
+      S.rev = !!s.rev; S.hints = s.hints; S.topts = s.topts; S.toptsOff = s.toptsOff; S.lp = s.lp; S.ch = s.ch; S.used = back.used || [];
+      S.t = back.t;
+      toast('MV 輪播結束，回到剛才那首歌，先暫停著。按空白鍵繼續，或按 N 下一首。');
     }
 
     // --------------------------------------------------------------- lyrics
@@ -505,8 +607,14 @@
       for (var i = 0; i < n; i++) rev.push(false);
       return Object.assign({ i: -1, t: null, text: text, tokens: tokens, n: n, rev: rev, prev: '', stopAt: null, manual: false }, extra);
     }
+    /** During an MV rotation nothing of the game can start; says so and returns true. */
+    function jukeSaysNo() {
+      if (!S.juke) return false;
+      toast('MV 輪播中，這個功能先不能用。按 M 結束輪播，回到遊戲。', 'err');
+      return true;
+    }
     function canAsk() {
-      if (S.cur < 0 || !ready) return false;
+      if (S.cur < 0 || !ready || jukeSaysNo()) return false;
       if (S.lyr.status !== 'ok' || !S.lyr.synced) {
         toast(S.lyr.status === 'loading' ? '歌詞還在載入，等一下再按' : '這首沒有可以自動出題的歌詞，請用「自己出題」', 'err');
         return false;
@@ -536,6 +644,7 @@
       return true;
     }
     function setOffset(v) {
+      if (S.juke) return;   // nothing to time against
       S.off = Math.round(clamp(v, -600, 600) * 100) / 100;
       var song = curSong();
       if (song) { ov(song.yt).off = S.off; saveOv(); }
@@ -567,6 +676,7 @@
       volBy: function (a) { CMD.vol({ v: S.vol + (Number(a.d) || 0) }); },
       next: function () {
         if (!requireStart()) return;
+        if (S.juke) { jukeNext(); return; }
         var i = findNext();
         if (i < 0) {
           undoWipe = true;
@@ -578,12 +688,31 @@
         loadSong(i);
       },
       prev: function () {
+        if (S.juke) { if (requireStart()) jukePrev(); return; }
         if (!requireStart() || hist.length < 2) return;
         hist.pop();
         var i = indexOfYt(hist[hist.length - 1]);
         if (i >= 0) loadSong(i);
       },
-      load: function (a) { if (requireStart()) loadSong(Number(a.i)); },
+      load: function (a) {
+        if (!requireStart()) return;
+        var i = Number(a.i);
+        if (!S.juke) { loadSong(i); return; }
+        if (!songs[i]) return;   // asked for by name during the rotation: that MV now, and not again soon
+        jukeQueue = jukeQueue.filter(function (yt) { return yt !== songs[i].yt; });
+        jukeShow(i);
+      },
+      /** MV rotation on or off. In the middle of a song the first press only asks: M sits next to N. */
+      juke: function () {
+        if (S.juke) { jukeEnd(); return; }
+        if (!requireStart()) return;
+        if (S.cur >= 0 && !S.ended && Date.now() - jukeAsked > 5000) {
+          jukeAsked = Date.now(); S.jukeAsk = true;
+          toast('再按一次 M 就開始 MV 輪播。這首歌會先停在這裡，結束輪播後可以接著玩。');
+          return;
+        }
+        jukeStart();
+      },
       reveal: function () {
         if (S.cur < 0 || S.rev) return;
         S.rev = true; S.peek = null;
@@ -614,7 +743,7 @@
         arm(line.i, !(ahead >= 1 && ahead <= 10));
       },
       lyricManual: function (a) {
-        if (S.cur < 0 || !ready) return;
+        if (S.cur < 0 || !ready || jukeSaysNo()) return;
         var input = String(a.input || '').trim();
         if (!input) return;
         var text = input;
@@ -666,7 +795,7 @@
       },
       sos: function () {
         if (S.sos) { S.sos = null; return; }
-        if (S.cur < 0 || S.ended) return;
+        if (S.cur < 0 || S.ended || jukeSaysNo()) return;
         var secs = clamp(Math.round(Number(S.set.sosSecs) || 30), 1, 600);
         S.sos = { end: Date.now() + secs * 1000, left: secs };
         sfx('point');
@@ -676,6 +805,7 @@
         if (!team || !/^[cws]$/.test(k)) return;
         if (!team.ll) team.ll = {};
         if (team.ll[k]) { team.ll[k] = false; saveGame(); return; }   // clicked by mistake: give it back
+        if (jukeSaysNo()) return;
         var inAsk = S.lp === 'ask' && !!S.ch, inTitle = S.cur >= 0 && !S.rev && !S.lp && !S.ended;
         if (k === 'w' ? !inAsk : (k === 'c' ? !(inAsk || inTitle) : S.cur < 0)) { toast('現在沒有題目，這個求救先留著', 'err'); return; }
         team.ll[k] = true;
@@ -832,6 +962,7 @@
       },
       gameReset: function () {
         undoWipe = true;
+        S.juke = null; jukeBack = null; jukeHist = []; jukeQueue = [];
         S.played = {}; hist = []; order = []; S.ended = false; S.cur = -1; S.round = 0; S.toptsOff = null;
         S.lp = ''; S.ch = null; S.rev = false; S.cap = null; S.err = null; lines = []; S.linesVer++; S.lyr = { status: 'idle' };
         S.teams.forEach(function (t) { t.score = 0; t.ll = {}; });
@@ -853,6 +984,7 @@
       args = args || {};
       var before = name === 'undo' ? null : roundSnap(), curBefore = S.cur, tBefore = S.t;
       undoWipe = false;
+      if (name !== 'juke') { jukeAsked = 0; S.jukeAsk = false; }   // an M that was a slip is forgotten
       try { fn(args); } catch (e) { toast('出了點問題：' + ((e && e.message) || e), 'err'); if (window.console) console.error(e); }
       if (before !== null) {
         if (name === 'next' && curBefore >= 0 && S.cur >= 0 && S.cur !== curBefore) {
@@ -864,6 +996,7 @@
           if (undoStack.length > 40) undoStack.shift();
         }
       }
+      if (S.juke) undoStack = [];   // the rotation keeps no steps: M is its own way back
       S.undo = undoStack.length ? undoStack[undoStack.length - 1].what : '';
       markDirty();
       frame();
@@ -899,6 +1032,7 @@
     function phaseOf() {
       if (S.ended) return 'end';
       if (!S.started || S.cur < 0) return 'lobby';
+      if (S.juke) return 'juke';
       if (S.lp === 'ask') return 'ask';
       if (S.lp === 'answer') return 'answer';
       if (S.lp === 'armed') return 'armed';
@@ -933,11 +1067,11 @@
       dom.startOverlay.hidden = S.started;
       setText(dom.startNote, S.apiFail && !S.apiReady ? '連不上 YouTube。請確認網路，並用 http://localhost 開啟這個頁面。' : (S.apiReady ? '' : '正在連接 YouTube…'));
 
-      setHTML(dom.roundNo, song && ph !== 'lobby' && ph !== 'end' ? '第<b>' + S.round + '</b>首<span>／共 ' + S.total + ' 首</span>' : '');
-      setText(dom.modeLabel, ph === 'title' ? '猜歌名' : (ph === 'ask' || ph === 'answer' ? '接下一句' : ''));
+      setHTML(dom.roundNo, song && ph !== 'lobby' && ph !== 'end' && ph !== 'juke' ? '第<b>' + S.round + '</b>首<span>／共 ' + S.total + ' 首</span>' : '');
+      setText(dom.modeLabel, ph === 'juke' ? 'MV 輪播' : (ph === 'title' ? '猜歌名' : (ph === 'ask' || ph === 'answer' ? '接下一句' : '')));
 
       var scoreKey = S.teams.map(function (t) { return t.score; }).join(',');
-      setHTML(dom.scores, S.showScores && S.started && ph !== 'end' ? teamsHTML() : '');
+      setHTML(dom.scores, S.showScores && S.started && ph !== 'end' && ph !== 'juke' ? teamsHTML() : '');
       if (prevScores && prevScores !== scoreKey) {
         var before = prevScores.split(',');
         S.teams.forEach(function (t, i) {
@@ -953,7 +1087,7 @@
         else if (S.hints.n) { setHTML(dom.cTitle, tilesHTML(C.tokenize(song.title), null)); dom.cTitle.className = 'v'; }
         else { setHTML(dom.cTitle, '？？？'); dom.cTitle.className = 'v q'; }
         var showA = S.rev || S.hints.a, showY = S.rev || S.hints.y;
-        setHTML(dom.cArtist, showA ? esc(song.artist || '—') : '？？？');
+        setHTML(dom.cArtist, showA ? esc(song.artist || '—') + (ph === 'juke' && song.year ? '<span class="yr">' + esc(song.year) + '</span>' : '') : '？？？');
         dom.cArtist.className = 'v' + (showA ? (S.rev ? '' : ' hint') : ' q');
         setHTML(dom.cYear, showY ? esc(song.year || '—') : '？？？？');
         dom.cYear.className = 'v' + (showY ? (S.rev ? '' : ' hint') : ' q');
@@ -995,7 +1129,7 @@
       else if (S.ad) msg = '廣告時間，歌曲馬上開始';
       else if (S.blocked) msg = '請在這個視窗點一下，讓瀏覽器播放聲音';
       setText(dom.stageMsg, msg);
-      setText(dom.lobbySub, S.started ? '主持人按 N 開始第一首（共 ' + S.total + ' 首）' : '');
+      setText(dom.lobbySub, S.started ? (S.round > 0 ? '主持人按 N 播下一首' : '主持人按 N 開始第一首（共 ' + S.total + ' 首）') : '');
 
       dom.endScreen.hidden = ph !== 'end';
       if (ph === 'end') {
@@ -1008,7 +1142,9 @@
     }
 
     function peekNext() {
-      var i = findNext();
+      var i, k;
+      if (S.juke) { k = jukeAhead(); i = k >= 0 ? indexOfYt(jukeQueue[k]) : -1; }
+      else i = findNext();
       return i >= 0 ? { title: songs[i].title, artist: songs[i].artist } : null;
     }
     function broadcast(force) {
@@ -1070,6 +1206,7 @@
         if (li !== S.line) { S.line = li; markDirty(); }
         if (S.cap && est > S.cap.until) { S.cap = null; markDirty(); }
       }
+      if (S.jukeAsk && Date.now() - jukeAsked > 5000) { S.jukeAsk = false; markDirty(); }
       if (S.sos) {
         var left = Math.max(0, Math.ceil((S.sos.end - Date.now()) / 1000));
         if (left !== S.sos.left) { S.sos.left = left; markDirty(); }
@@ -1157,7 +1294,7 @@
 
     var H = { s: null, song: null, next: null, cover: true, phase: 'lobby', songs: [], lines: [], songsVer: -1, linesVer: -1, last: 0, filter: '', seeking: false, toastId: 0, asked: 0, teamsKey: '', overLines: false };
     var d = {};
-    ['hConn', 'hErr', 'hToast', 'hRound', 'hTitle', 'hArtist', 'hYear', 'hBadges', 'hGuide', 'hTopts', 'hNext', 'hMain', 'hUndo', 'hPlay', 'hTime', 'hSeek', 'hVol', 'hPeek', 'hLyrStatus', 'hChBox', 'hChState', 'hCh', 'hTeams', 'hOff', 'hLines', 'hSongs', 'hSongCount', 'hFilter', 'hManual', 'hManualForm', 'hScoresToggle', 'songsMsg'].forEach(function (id) { d[id] = document.getElementById(id); });
+    ['hConn', 'hErr', 'hToast', 'hRound', 'hTitle', 'hArtist', 'hYear', 'hBadges', 'hGuide', 'hTopts', 'hNext', 'hMain', 'hUndo', 'hJuke', 'hPlay', 'hTime', 'hSeek', 'hVol', 'hPeek', 'hLyrStatus', 'hChBox', 'hChState', 'hCh', 'hTeams', 'hOff', 'hLines', 'hSongs', 'hSongCount', 'hFilter', 'hManual', 'hManualForm', 'hScoresToggle', 'songsMsg'].forEach(function (id) { d[id] = document.getElementById(id); });
 
     function send(name, args) { post({ type: 'cmd', name: name, args: args || {} }); }
     var toastTimer = null;
@@ -1171,6 +1308,7 @@
     function lyrStatus(s) {
       var l = s.lyr || {};
       if (s.cur < 0) return ['', ''];
+      if (s.juke) return ['MV 輪播中，不出歌詞題，也不載入歌詞。', ''];
       if (l.status === 'loading' || l.status === 'idle') return ['歌詞載入中…', ''];
       if (l.status === 'none') return ['歌詞庫裡找不到這首。可以用下面的「自己出題」，或按「換歌詞…」貼上歌詞。', 'warn'];
       if (l.status === 'error') return ['連不上歌詞庫（' + (l.note || '網路問題') + '）。先用「自己出題」，或稍後按「換歌詞…」重新抓。', 'bad'];
@@ -1183,8 +1321,9 @@
     function guide(s) {
       if (!s.started) return '先到大螢幕視窗按「開始」。';
       if (H.phase === 'end') return '全部播完了。要再玩一輪：設定 → 重新開始這一場。';
-      if (s.cur < 0) return '按「下一首」（N）播第一首。';
+      if (s.cur < 0) return s.round > 0 ? '按「下一首」（N）繼續玩。還不玩的話，按 M 讓電視輪播 MV。' : '按「下一首」（N）播第一首。還沒要開始的話，按 M 讓電視先輪播 MV。';
       if (s.ad) return 'YouTube 廣告中：等它播完，或到大螢幕點影片上的「略過」。';
+      if (H.phase === 'juke') return 'MV 輪播中：電視一支接一支播完整 MV。N 下一支，P 上一支，空白鍵暫停；點右邊歌單裡的歌，就改播那一支。要回到遊戲按 M。';
       if (H.phase === 'title') return '大家猜歌名。提示：1 年份、2 歌手、3 字數、Q 三選一，再按一次就收回。猜到了按 R 公布歌名。';
       if (H.phase === 'revealed') return '歌名已公布。玩接歌詞：按 L 隨機出題，或 K 下一句就出題。不玩就按 N 下一首。';
       if (H.phase === 'armed') return '題目選好了，音樂唱到那一句前會自己停。不要這題按 Esc。';
@@ -1193,8 +1332,8 @@
       return '';
     }
     /** The one big button: whatever comes next in the round. */
-    var MAIN = { title: ['reveal', '公布歌名', 'R'], revealed: ['lyricRandom', '出歌詞題', 'L'], armed: ['lyricCancel', '取消這題', 'Esc'], ask: ['lyricReveal', '公布答案', 'Enter'], answer: ['lyricContinue', '繼續播放', '空白鍵'] };
-    var PHASE_LABEL = { lobby: '還沒開始', title: '猜歌名中', revealed: '歌名已公布', armed: '歌詞題準備中', ask: '歌詞題：等大家回答', answer: '歌詞答案已公布', end: '全部播完' };
+    var MAIN = { juke: ['juke', '結束輪播，回到遊戲', 'M'], title: ['reveal', '公布歌名', 'R'], revealed: ['lyricRandom', '出歌詞題', 'L'], armed: ['lyricCancel', '取消這題', 'Esc'], ask: ['lyricReveal', '公布答案', 'Enter'], answer: ['lyricContinue', '繼續播放', '空白鍵'] };
+    var PHASE_LABEL = { lobby: '還沒開始', juke: 'MV 輪播中', title: '猜歌名中', revealed: '歌名已公布', armed: '歌詞題準備中', ask: '歌詞題：等大家回答', answer: '歌詞答案已公布', end: '全部播完' };
 
     function render() {
       var s = H.s;
@@ -1212,24 +1351,28 @@
       if (s.toast && s.toast.id !== H.toastId) { H.toastId = s.toast.id; showToast(s.toast.msg); }
 
       // now playing
-      setText(d.hRound, song && H.phase !== 'end' ? '第 ' + s.round + ' 首／共 ' + s.total + ' 首' : (H.phase === 'end' ? '全部播完了' : '共 ' + s.total + ' 首'));
+      setText(d.hRound, H.phase === 'juke' ? 'MV 輪播中（不算在遊戲裡）' : (song && H.phase !== 'end' ? '第 ' + s.round + ' 首／共 ' + s.total + ' 首' : (H.phase === 'end' ? '全部播完了' : '共 ' + s.total + ' 首')));
       setText(d.hTitle, song ? song.title : '還沒開始');
       setText(d.hArtist, song ? song.artist : '按「下一首」開始第一首');
       setText(d.hYear, song && song.year ? String(song.year) : '');
-      var badges = badge(PHASE_LABEL[H.phase] || H.phase, H.phase === 'ask' || H.phase === 'armed' ? 'live' : '');
+      var badges = badge(PHASE_LABEL[H.phase] || H.phase, H.phase === 'ask' || H.phase === 'armed' || H.phase === 'juke' ? 'live' : '');
       if (song) {
         var hs = s.hints || {};
         var given = [hs.y ? '年份' : '', hs.a ? '歌手' : '', hs.n ? '字數' : ''].filter(Boolean);
         if (given.length && !s.rev) badges += badge('已提示：' + given.join('、'));
         badges += badge(H.cover ? '大螢幕：影片遮住' : '大螢幕：影片顯示中', H.cover ? '' : 'ok');
-        if (song.sync === 'ok') badges += badge('歌詞已同步', 'ok');
-        else if (song.sync === 'check') badges += badge('歌詞需對時', 'warn');
+        if (!s.juke && song.sync === 'ok') badges += badge('歌詞已同步', 'ok');
+        else if (!s.juke && song.sync === 'check') badges += badge('歌詞需對時', 'warn');
       }
       if (s.sos) badges += badge('求救親友倒數 ' + s.sos.left + ' 秒', 'live');
       setHTML(d.hBadges, badges);
       setText(d.hGuide, guide(s));
       var main = s.ad || s.err != null ? null : MAIN[H.phase];
       d.hMain.hidden = !main;
+      if (d.hJuke) {
+        setHTML(d.hJuke, (s.juke ? '結束 MV 輪播' : (s.jukeAsk ? '再按一次，開始 MV 輪播' : 'MV 輪播')) + ' <kbd>M</kbd>');
+        d.hJuke.classList.toggle('on', !!s.juke);
+      }
       if (d.hUndo) { d.hUndo.disabled = !s.undo; setHTML(d.hUndo, '↩ 回上一步' + (s.undo ? '：' + esc(s.undo) : '') + ' <kbd>⌫</kbd>'); }
       if (main) { setAttr(d.hMain, 'data-cmd', main[0]); setHTML(d.hMain, main[1] + ' <kbd>' + main[2] + '</kbd>'); }
       setHTML(d.hTopts, s.topts && !s.rev ? optsHTML(s.topts, true) : '');

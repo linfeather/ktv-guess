@@ -421,6 +421,29 @@
     return ids(groups[0]).concat(ids(groups[1]), ids(groups[2]));
   }
 
+  /**
+   * The order of an MV rotation, as a list of video ids. A break should not spoil the
+   * questions that are coming: the songs the game draws next (`reserve` of them, 150 unless
+   * given) are held back, and every other song is shuffled into one mix. Should the mix run
+   * out, the held-back songs follow from the far end, and last the songs the game has used.
+   */
+  function jukeOrder(songs, gameOrder, played, rng, reserve) {
+    var rank = {}, seen = {}, free = [], coming = [], used = [];
+    (gameOrder || []).forEach(function (yt, k) { if (rank[yt] == null) rank[yt] = k; });
+    var place = function (yt) { return rank[yt] == null ? -1 : rank[yt]; };
+    songs.forEach(function (s) {
+      if (seen[s.yt]) return;
+      seen[s.yt] = 1;
+      if (played && played[s.yt]) used.push(s.yt);
+      else if (rank[s.yt] == null) free.push(s.yt);
+      else coming.push(s.yt);
+    });
+    coming.sort(function (x, y) { return place(x) - place(y); });   // as the game will draw them
+    var held = coming.splice(0, reserve == null ? 150 : Math.max(0, reserve));
+    used.sort(function (x, y) { return place(y) - place(x); });
+    return shuffle(free.concat(coming), rng).concat(held.reverse(), used);
+  }
+
   // ------------------------------------------------------------ three choices
   /** Text reduced to what is sung: no spaces or punctuation, lower case. Used to spot repeats. */
   function plainKey(text) {
@@ -529,6 +552,7 @@
     mulberry32: mulberry32,
     shuffle: shuffle,
     playOrder: playOrder,
+    jukeOrder: jukeOrder,
     pickChoices: pickChoices,
     pickTitleChoices: pickTitleChoices,
     looksSimplified: looksSimplified,
