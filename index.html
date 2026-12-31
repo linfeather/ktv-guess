@@ -9,7 +9,7 @@
 <link href="https://fonts.googleapis.com/css2?family=Noto+Serif+TC:wght@900&display=swap" rel="stylesheet">
 <link href="https://fonts.googleapis.com/css2?family=Chiron+GoRound+TC:wght@500;800;900&display=swap" rel="stylesheet">
 <link href="https://fonts.googleapis.com/css2?family=Iansui&display=swap" rel="stylesheet">
-<link rel="stylesheet" href="css/app.css?v=4">
+<link rel="stylesheet" href="css/app.css?v=5">
 </head>
 <body data-view="stage" data-phase="lobby" data-cover="on" data-playing="0">
 <script>document.body.dataset.view = new URLSearchParams(location.search).get('view') === 'host' ? 'host' : 'stage';</script>
@@ -266,8 +266,8 @@
   <dialog id="songsDlg">
     <form method="dialog">
       <h2>歌單管理</h2>
-      <p>一行一首：<code>YouTube 連結 | 歌名 | 歌手 | 年份</code></p>
-      <textarea id="songsAddText" rows="5" placeholder="https://www.youtube.com/watch?v=xxxxxxxxxxx | 歌名 | 歌手 | 2012"></textarea>
+      <p>一行貼一個 YouTube 連結就可以，歌名、歌手和年份會自動查。想自己寫也行：<code>連結 | 歌名 | 歌手 | 年份</code></p>
+      <textarea id="songsAddText" rows="5" placeholder="https://www.youtube.com/watch?v=xxxxxxxxxxx&#10;https://youtu.be/yyyyyyyyyyy | 歌名 | 歌手 | 2012"></textarea>
       <div class="dlg-actions">
         <button type="button" data-act="songsAdd" class="btn-strong">加入這些歌</button>
         <button type="button" data-act="songsExport">匯出歌單</button>
@@ -378,8 +378,8 @@
   </dialog>
 </main>
 
-<script src="js/core.js?v=4"></script>
-<script src="songs.js?v=4"></script>
-<script src="js/app.js?v=4"></script>
+<script src="js/core.js?v=5"></script>
+<script src="songs.js?v=5"></script>
+<script src="js/app.js?v=5"></script>
 </body>
 </html>
