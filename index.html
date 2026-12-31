@@ -38,6 +38,7 @@
     <div id="subLead"></div>
     <div id="subMain"></div>
     <div id="subCount" hidden><span class="pre">共</span><b id="subCountN"></b><span class="post">個字</span><small id="subCountNote"></small></div>
+    <div id="subOpts" hidden></div>
   </section>
 
   <section id="lobby">
@@ -52,6 +53,7 @@
   </section>
 
   <div id="stageMsg" role="status"></div>
+  <div id="sos" hidden><span>求救親友</span><b id="sosLeft"></b><span>秒</span></div>
 
   <nav id="bar" aria-label="主持人控制列">
     <button data-cmd="next" title="N">下一首</button>
@@ -63,6 +65,9 @@
     <button data-cmd="lyricRandom" title="L">隨機出歌詞題</button>
     <button data-cmd="lyricNext" title="K">下一句出題</button>
     <button data-cmd="lyricHint" title="H">提示一字</button>
+    <button data-cmd="choices" title="Q">三選一</button>
+    <button data-cmd="lyricHint2" title="W">兩個字</button>
+    <button data-cmd="sos" title="E">求救親友</button>
     <button data-cmd="enter" title="Enter">公布答案</button>
     <button data-cmd="scoresToggle" title="S">分數</button>
     <button data-cmd="fullscreen" title="F">全螢幕</button>
@@ -97,7 +102,7 @@
       <button data-act="openStage">開啟大螢幕視窗</button>
       <button data-act="dlg" data-dlg="songsDlg">歌單管理</button>
       <button data-act="dlg" data-dlg="setDlg">設定</button>
-      <button data-act="dlg" data-dlg="helpDlg">快捷鍵</button>
+      <button data-act="dlg" data-dlg="helpDlg" class="btn-strong">教學</button>
     </div>
   </header>
 
@@ -110,9 +115,11 @@
       <div id="hTitle">還沒開始</div>
       <div class="h-sub"><span id="hArtist"></span><span id="hYear"></span></div>
       <div id="hBadges"></div>
+      <div id="hGuide"></div>
     </div>
     <div class="h-now-side">
       <div id="hNext"></div>
+      <button id="hMain" class="btn-gold big" hidden></button>
       <button data-cmd="next" class="btn-primary big">下一首 <kbd>N</kbd></button>
     </div>
   </section>
@@ -131,11 +138,14 @@
     <div class="h-col">
       <section class="h-panel">
         <h2>第一關：猜歌名</h2>
-        <div class="btnrow">
-          <button data-cmd="hint" data-arg='{"k":"y"}'>提示年份 <kbd>1</kbd></button>
-          <button data-cmd="hint" data-arg='{"k":"a"}'>提示歌手 <kbd>2</kbd></button>
-          <button data-cmd="hint" data-arg='{"k":"n"}'>提示字數 <kbd>3</kbd></button>
+        <div class="btnrow h-ll">
+          <span class="h-note">提示</span>
+          <button data-cmd="hint" data-arg='{"k":"y"}'>年份 <kbd>1</kbd></button>
+          <button data-cmd="hint" data-arg='{"k":"a"}'>歌手 <kbd>2</kbd></button>
+          <button data-cmd="hint" data-arg='{"k":"n"}'>字數 <kbd>3</kbd></button>
+          <button data-cmd="choices">三選一 <kbd>Q</kbd></button>
         </div>
+        <div id="hTopts" class="opts"></div>
         <div class="btnrow">
           <button data-cmd="reveal" class="btn-gold">公布歌名 <kbd>R</kbd></button>
           <button data-cmd="peek" id="hPeek">顯示影片 <kbd>V</kbd></button>
@@ -152,12 +162,18 @@
         </div>
         <div id="hChBox" class="h-ch" data-lp="">
           <div id="hChState">還沒出題</div>
-          <div id="hCh"></div>
+          <div class="btnrow h-ll">
+            <span class="h-note">求救</span>
+            <button data-cmd="choices">三選一 <kbd>Q</kbd></button>
+            <button data-cmd="lyricHint2">兩個字 <kbd>W</kbd></button>
+            <button data-cmd="sos">求救親友 <kbd>E</kbd></button>
+            <button data-cmd="lyricHint">一個字 <kbd>H</kbd></button>
+          </div>
           <div class="btnrow">
-            <button data-cmd="lyricHint">提示一個字 <kbd>H</kbd></button>
             <button data-cmd="lyricReveal" class="btn-gold">公布答案 <kbd>Enter</kbd></button>
             <button data-cmd="lyricContinue">繼續播放 <kbd>空白鍵</kbd></button>
           </div>
+          <div id="hCh"></div>
         </div>
         <form id="hManualForm" class="h-manual">
           <input id="hManual" type="text" autocomplete="off" placeholder="自己出題：打歌詞，或只打字數（例如 7）">
@@ -168,9 +184,10 @@
       <section class="h-panel">
         <h2>分數 <button data-cmd="scoresToggle" class="btn-mini" id="hScoresToggle">大螢幕顯示中</button></h2>
         <div id="hTeams"></div>
+        <p class="h-hint">每隊有三種求救，各一次。點隊伍旁的「三選一／兩個字／求救親友」就用掉並在大螢幕生效；點錯再點一下還回去。</p>
         <div class="btnrow">
           <button data-cmd="teamAdd" class="btn-mini">加一隊</button>
-          <button data-act="scoresReset" class="btn-mini">分數歸零</button>
+          <button data-act="scoresReset" class="btn-mini">分數與求救歸零</button>
         </div>
       </section>
     </div>
@@ -220,6 +237,7 @@
         <label><input type="checkbox" data-set="autoSkip"> 播不出來的歌自動換下一首</label>
         <label><input type="checkbox" data-set="sfx"> 出題與公布答案的音效</label>
         <label><input type="checkbox" data-set="nye"> 大螢幕顯示跨年倒數</label>
+        <label><input type="checkbox" data-set="adShow"> YouTube 播廣告時顯示畫面（才看得到「略過」）</label>
       </fieldset>
       <fieldset>
         <legend>猜歌詞</legend>
@@ -231,6 +249,8 @@
         <label><input type="checkbox" data-set="coverArmed"> 準備出題時就先遮住影片</label>
         <label><input type="checkbox" data-set="karaoke"> 公布歌名後，大螢幕顯示正在唱的歌詞</label>
         <label><input type="checkbox" data-set="toTrad"> 簡體歌詞自動轉成繁體</label>
+        <label>求救親友倒數幾秒 <input type="number" step="5" min="5" max="300" data-set="sosSecs"></label>
+        <label><input type="checkbox" data-set="lifelines"> 大螢幕顯示各隊還剩哪些求救</label>
       </fieldset>
       <div class="dlg-actions">
         <button type="button" data-act="gameReset" class="btn-danger">重新開始這一場</button>
@@ -268,20 +288,45 @@
     </form>
   </dialog>
 
-  <dialog id="helpDlg">
+  <dialog id="helpDlg" class="wide">
     <form method="dialog">
-      <h2>快捷鍵</h2>
-      <p>大螢幕視窗和後台視窗都可以按。</p>
+      <h2>教學</h2>
+      <h3>一、接電視</h3>
+      <ol>
+        <li>電腦用 HDMI 接電視，按 <kbd>Win</kbd>+<kbd>P</kbd> 選「延伸」。</li>
+        <li>把「大螢幕」那個視窗拖到電視上，按 <kbd>F</kbd> 全螢幕。這個後台留在電腦螢幕。</li>
+        <li>聲音要從電視出來：點工作列右下角的喇叭，把輸出裝置選成電視。</li>
+      </ol>
+      <h3>二、一首歌怎麼玩</h3>
+      <ol>
+        <li><b>下一首</b> <kbd>N</kbd>：音樂從頭播，電視上歌名是 ？？？。大家猜歌名。</li>
+        <li>猜不出來給提示：<kbd>1</kbd> 年份、<kbd>2</kbd> 歌手、<kbd>3</kbd> 字數、<kbd>Q</kbd> 三選一。</li>
+        <li><b>公布歌名</b> <kbd>R</kbd>：電視出現歌名和 MV，音樂繼續。</li>
+        <li><b>出歌詞題</b> <kbd>L</kbd>：音樂唱到某一句前自動停，電視出現 ★ 和「共幾個字」。大家接唱。</li>
+        <li>求救：<kbd>Q</kbd> 三選一、<kbd>W</kbd> 提示兩個字、<kbd>E</kbd> 求救親友（倒數計時）。</li>
+        <li><b>公布答案</b> <kbd>Enter</kbd>，答對的隊伍按 +1，再按 <kbd>空白鍵</kbd> 繼續播，或 <kbd>N</kbd> 下一首。</li>
+      </ol>
+      <p class="h-hint">最簡單的玩法：一直按右上角那顆黃色大按鈕，它永遠是「下一步」；要換歌就按粉紅色的「下一首」。後台上方那一行字也會告訴你現在該按什麼。</p>
+      <h3>三、常見狀況</h3>
+      <ul>
+        <li><b>播出廣告</b>：電視會自動顯示廣告畫面。等它播完，或把滑鼠移到電視上點「略過」，歌會自己從頭開始。</li>
+        <li><b>音樂停的時間不準</b>：聽到右邊歌詞清單某一句開唱的瞬間，按那一句的「對時」（或按 <kbd>T</kbd>）。</li>
+        <li><b>這首沒有歌詞</b>：在「自己出題」打一句歌詞或字數，按「暫停並出題」。</li>
+      </ul>
+      <h3>四、所有快捷鍵</h3>
+      <p class="h-hint">大螢幕視窗和後台視窗都可以按。</p>
       <table class="keys">
         <tr><td><kbd>N</kbd></td><td>下一首</td><td><kbd>空白鍵</kbd></td><td>播放／暫停，出題後是「繼續播」</td></tr>
         <tr><td><kbd>1</kbd> <kbd>2</kbd> <kbd>3</kbd></td><td>提示年份／歌手／字數</td><td><kbd>R</kbd></td><td>公布歌名</td></tr>
         <tr><td><kbd>L</kbd></td><td>隨機挑後面一句出題</td><td><kbd>K</kbd></td><td>下一句就出題</td></tr>
-        <tr><td><kbd>H</kbd></td><td>提示一個字</td><td><kbd>Enter</kbd></td><td>公布答案，再按一次繼續播</td></tr>
-        <tr><td><kbd>Esc</kbd></td><td>取消出題</td><td><kbd>V</kbd></td><td>遮住／顯示影片</td></tr>
+        <tr><td><kbd>Q</kbd></td><td>三選一（歌名或歌詞）</td><td><kbd>W</kbd></td><td>提示兩個字</td></tr>
+        <tr><td><kbd>E</kbd></td><td>求救親友倒數，再按一次取消</td><td><kbd>H</kbd></td><td>提示一個字</td></tr>
+        <tr><td><kbd>Enter</kbd></td><td>公布答案，再按一次繼續播</td><td><kbd>Esc</kbd></td><td>取消出題</td></tr>
+        <tr><td><kbd>V</kbd></td><td>遮住／顯示影片</td><td><kbd>S</kbd></td><td>顯示／隱藏分數</td></tr>
         <tr><td><kbd>←</kbd> <kbd>→</kbd></td><td>倒退／快轉 5 秒</td><td><kbd>↑</kbd> <kbd>↓</kbd></td><td>音量</td></tr>
         <tr><td><kbd>0</kbd></td><td>這首從頭播</td><td><kbd>P</kbd></td><td>回上一首</td></tr>
         <tr><td><kbd>T</kbd></td><td>歌詞對時</td><td><kbd>[</kbd> <kbd>]</kbd></td><td>歌詞時間 ∓0.25 秒</td></tr>
-        <tr><td><kbd>S</kbd></td><td>顯示／隱藏分數</td><td><kbd>F</kbd></td><td>全螢幕（大螢幕視窗）</td></tr>
+        <tr><td><kbd>F</kbd></td><td>全螢幕（大螢幕視窗）</td><td></td><td></td></tr>
       </table>
       <div class="dlg-actions"><button value="close" class="btn-primary">關閉</button></div>
     </form>
