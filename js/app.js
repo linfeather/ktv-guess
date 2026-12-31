@@ -770,15 +770,29 @@
       songsAdd: function (a) {
         var list = C.parseSongLines(a.text || '');
         var added = store.get('ktv.songs.add.v1', []);
-        var n = 0;
+        var n = 0, named = 0;
         list.forEach(function (s) {
-          if (indexOfYt(s.yt) >= 0 || added.some(function (x) { return x.yt === s.yt; })) return;
+          var mine = null;
+          added.forEach(function (x) { if (C.parseYouTubeId(x.yt || x.id || x.url || '') === s.yt) mine = x; });
+          if (mine) {   // pasted before: a name given now fills in or corrects what is stored
+            if (s.title && (mine.title !== s.title || (s.artist && mine.artist !== s.artist) || (s.year && mine.year !== s.year))) {
+              mine.title = s.title;
+              if (s.artist) mine.artist = s.artist;
+              if (s.year) mine.year = s.year;
+              named++;
+            }
+            return;
+          }
+          if (indexOfYt(s.yt) >= 0) return;
           added.push(s); n++;
         });
         store.set('ktv.songs.add.v1', added);
         loadSongs();
-        order = [];
-        toast(n ? '已加入 ' + n + ' 首' : '沒有加入新歌：連結看不懂，或歌單裡已經有了', n ? 'info' : 'err');
+        if (n) order = [];
+        var said = [];
+        if (n) said.push('已加入 ' + n + ' 首');
+        if (named) said.push('已補上 ' + named + ' 首的歌名');
+        toast(said.length ? said.join('，') : '沒有加入新歌：連結看不懂，或歌單裡已經有了', said.length ? 'info' : 'err');
       },
       songToggle: function (a) {
         var off = store.get('ktv.songs.off.v1', {});
@@ -1354,7 +1368,7 @@
         else if (act === 'scoresReset') twoStep(actBtn, function () { send('scoresReset'); });
         else if (act === 'gameReset') twoStep(actBtn, function () { send('gameReset'); });
         else if (act === 'songsReset') twoStep(actBtn, function () { send('songsReset'); });
-        else if (act === 'songsAdd') { send('songsAdd', { text: $('#songsAddText').value }); $('#songsAddText').value = ''; }
+        else if (act === 'songsAdd') addSongs();
         else if (act === 'songsExport') exportSongs();
         else if (act === 'lyricsPaste') { send('lyricsPaste', { text: $('#lyrText').value }); $('#lyrDlg').close(); }
         else if (act === 'lyricsRefetch') { send('lyricsRefetch'); $('#lyrDlg').close(); }
@@ -1363,6 +1377,85 @@
       var row = t.closest('.sg');
       if (row) send('load', { i: Number(row.dataset.i) });
     });
+    // ------------------------------------------------ names for pasted links
+    // A bare YouTube link is enough: the video's own title is read into artist and song,
+    // then a music catalogue supplies the proper spelling and the year.
+    var NO_NAME = '（未命名）', LOOKUP_GAP = 2000;
+    var lookupBusy = false, lookedUp = {};
+    function getJson(url) {
+      return fetch(url).then(function (r) { return r.ok ? r.json() : null; }).catch(function () { return null; });
+    }
+    function catalogue(query) {
+      return getJson('https://itunes.apple.com/search?country=tw&media=music&entity=song&' + query).then(function (j) { return j && j.results ? j.results : null; });
+    }
+    /** { title, artist, year } for a video, or null when YouTube does not know it or does not let other sites play it. */
+    function lookupSong(yt) {
+      var link = encodeURIComponent('https://www.youtube.com/watch?v=' + yt);
+      return getJson('https://www.youtube.com/oembed?format=json&url=' + link).then(function (meta) {
+        if (!meta || !meta.title) return null;
+        var g = C.parseVideoTitle(meta.title, meta.author_name || '');
+        var asRead = { title: g.title || meta.title, artist: g.artist, year: null };
+        if (!g.title) return asRead;
+        return catalogue('limit=25&term=' + encodeURIComponent((g.artist ? g.artist + ' ' : '') + g.title)).then(function (found) {
+          var hit = found && C.pickCatalogueTrack(found, g);
+          if (hit || !found) return hit || asRead;
+          // no luck with "singer song": try the title alone, then the singer's own songs
+          var tries = g.structured || !g.artist ? [] : [function () {
+            return catalogue('limit=25&term=' + encodeURIComponent(g.title)).then(function (r) { return r && C.pickCatalogueTrack(r, g, true); });
+          }];
+          g.artists.slice(0, 2).forEach(function (name) {
+            tries.push(function () {
+              return catalogue('limit=200&attribute=artistTerm&term=' + encodeURIComponent(name)).then(function (r) { return r && C.findTrackInTitle(r, g); });
+            });
+          });
+          var next = function (k) {
+            if (k >= tries.length) return asRead;
+            return wait(LOOKUP_GAP).then(tries[k]).then(function (song) { return song || next(k + 1); });
+          };
+          return next(0);
+        });
+      });
+    }
+    /** Looks the links up one after another, politely spaced. Resolves to { lines, missed }. */
+    function lookupLinks(ids, onStep) {
+      lookupBusy = true;
+      var lines = [], missed = [];
+      function step(k) {
+        if (k >= ids.length) return Promise.resolve();
+        if (onStep) onStep(k);
+        lookedUp[ids[k]] = 1;
+        return lookupSong(ids[k]).then(function (info) {
+          if (info && info.title) lines.push(C.songLine(ids[k], info)); else missed.push(ids[k]);
+        }).then(function () { return k + 1 < ids.length ? wait(LOOKUP_GAP) : null; }).then(function () { return step(k + 1); });
+      }
+      var done = function () { lookupBusy = false; return { lines: lines, missed: missed }; };
+      return step(0).then(done, done);
+    }
+    function addSongs() {
+      if (lookupBusy) return;
+      var box = $('#songsAddText'), named = [], bare = [];
+      box.value.split(/\r?\n/).forEach(function (row) {
+        var song = C.parseSongLines(row)[0];
+        if (!song) return;
+        if (song.title) named.push(row); else if (bare.indexOf(song.yt) < 0) bare.push(song.yt);
+      });
+      if (!named.length && !bare.length) { setText(d.songsMsg, '沒有看到 YouTube 連結。一行貼一個連結就可以。'); return; }
+      if (!bare.length) { send('songsAdd', { text: named.join('\n') }); box.value = ''; setText(d.songsMsg, ''); return; }
+      lookupLinks(bare, function (k) { setText(d.songsMsg, '正在查第 ' + (k + 1) + '／' + bare.length + ' 首的歌名、歌手和年份…'); }).then(function (res) {
+        var text = named.concat(res.lines).join('\n');
+        if (text) send('songsAdd', { text: text });
+        box.value = res.missed.map(function (yt) { return 'https://youtu.be/' + yt; }).join('\n');
+        setText(d.songsMsg, '查到 ' + res.lines.length + ' 首，已加進歌單。' + (res.missed.length ? '有 ' + res.missed.length + ' 首 YouTube 查不到，或不允許在別的網站播放，連結還留在上面。' : ''));
+      });
+    }
+    /** Songs pasted earlier as a bare link are named as soon as the console sees them. */
+    function nameTheNameless() {
+      if (lookupBusy) return;
+      var ids = H.songs.filter(function (s) { return s.user && s.title === NO_NAME && !lookedUp[s.yt]; }).map(function (s) { return s.yt; });
+      if (!ids.length) return;
+      lookupLinks(ids).then(function (res) { if (res.lines.length) send('songsAdd', { text: res.lines.join('\n') }); });
+    }
+
     function exportSongs() {
       var rows = H.songs.map(function (s) { return { yt: s.yt, title: s.title, artist: s.artist, year: s.year, start: s.start || undefined, lrc: s.lrc || undefined, off: s.off || undefined, sync: s.sync || undefined }; });
       var blob = new Blob(['window.KTV_SONGS = ' + JSON.stringify(rows, null, 1) + ';\n'], { type: 'text/javascript' });
@@ -1405,7 +1498,7 @@
         } else if (m.type === 'full') {
           var songsChanged = H.songsVer !== m.songsVer, linesChanged = H.linesVer !== m.linesVer;
           H.songs = m.songs; H.lines = m.lines; H.songsVer = m.songsVer; H.linesVer = m.linesVer;
-          if (songsChanged) renderSongs();
+          if (songsChanged) { renderSongs(); nameTheNameless(); }
           if (linesChanged) renderLines();
         }
       };

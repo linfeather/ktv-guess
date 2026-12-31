@@ -255,6 +255,127 @@
     return songs;
   }
 
+  // ------------------------------------------------- a song from a video title
+  // Pasting a bare YouTube link: the video's own title ("周杰倫 Jay Chou【告白氣球 Love Confession】Official MV")
+  // is read into an artist and a song title, then checked against a music catalogue.
+  var RE_CJK = /[\u3400-\u9fff\u3040-\u30ff]/;
+  var RE_TAG = /official|music\s*video|lyric|\bm\/?v\b|\baudio\b|\bhd\b|\bhq\b|\b4k\b|\b\d{3,4}p\b|\blive\b|karaoke|\bktv\b|\bcover\b|官方|完整版|高畫質|高清|歌詞|字幕|首播|主題曲|片頭曲|片尾曲|插曲|演唱會|現場/i;
+  var RE_TAG_WORDS = /official\s*(music\s*video|lyric\s*video|video|audio|mv)?|music\s*video|lyric\s*video|\bm\/?v\b|\baudio\b|\bhd\b|\bhq\b|\b4k\b|\b\d{3,4}p\b|獨家完整版|官方完整版|官方|完整版|獨家|高畫質|高清|首播|歌詞版|動態歌詞/ig;
+  var RE_BRACKET = /[【《「『〈\[“"]([^【】《》「」『』〈〉\[\]“”"]+)[】》」』〉\]”"]/g;
+  var RE_SHOW_BEFORE = /(電視劇|偶像劇|連續劇|戲劇|電影|動畫|卡通|遊戲|手遊)\s*$/;
+  var RE_LABEL = /音樂|唱片|娛樂|國際|傳播|電視|頻道|music|records?|entertainment|media|\btv\b/i;
+
+  function squash(s) { return String(s || '').replace(/\s+/g, ' ').trim(); }
+  function dropAsides(s) { return squash(String(s || '').replace(/[（(][^（()）]*[)）]/g, ' ')); }
+  function dropTags(s) { return squash(String(s || '').replace(RE_TAG_WORDS, ' ')).replace(/^[\s\-–—|｜:：,，]+|[\s\-–—|｜:：,，]+$/g, ''); }
+  /** "告白氣球 Love Confession" -> "告白氣球"; "Jay Chou 周杰倫" -> "周杰倫"; text with no Chinese stays as it is. */
+  function chinesePart(s) {
+    s = squash(s);
+    if (!RE_CJK.test(s)) return s;
+    var out = [], started = false;
+    s.split(' ').forEach(function (tok) {
+      if (started === null) return;
+      if (RE_CJK.test(tok)) { out.push(tok); started = true; }
+      else if (started) started = null;   // Latin words after the Chinese ones: the translation
+    });
+    return out.join(' ');
+  }
+  /** As chinesePart, and "JJ Lin林俊傑" -> "林俊傑". */
+  function artistName(s) {
+    s = chinesePart(dropTags(s));
+    if (RE_CJK.test(s) && /[A-Za-z]/.test(s)) {
+      var runs = s.match(/[\u3400-\u9fff\u3040-\u30ff·]+/g) || [];
+      runs.sort(function (a, b) { return b.length - a.length; });
+      if (runs[0]) s = runs[0];
+    }
+    return s;
+  }
+  function parseVideoTitle(title, channel) {
+    var raw = squash(title), chan = squash(channel);
+    var c = squash(chan.replace(/\s*-\s*Topic$/i, '').replace(/VEVO$/i, '').replace(/official(\s*channel)?/ig, '').replace(/官方(專屬)?頻道|官方/g, ''));
+    var chanArtist = c && !RE_LABEL.test(c) ? artistName(c) : '';
+    var songTitle = '', artist = '', structured = false, m;
+    RE_BRACKET.lastIndex = 0;
+    while ((m = RE_BRACKET.exec(raw))) {
+      var before = raw.slice(0, m.index);
+      if (RE_TAG.test(m[1]) || RE_SHOW_BEFORE.test(before)) continue;   // 【完整版】, or the name of the drama the song is from
+      songTitle = m[1];
+      artist = artistName(dropAsides(before.replace(RE_BRACKET, ' ')));
+      if (!artist) artist = artistName(dropAsides(raw.slice(m.index + m[0].length).replace(RE_BRACKET, ' ')).split(/\s+[-–—−－]\s+|\s*[｜|]\s*/)[0]);
+      structured = true;
+      break;
+    }
+    if (!structured) {
+      var flat = dropAsides(raw.replace(RE_BRACKET, ' '));
+      var parts = flat.split(/\s+[-–—−－]\s+|\s*[｜|]\s*/).map(dropTags).filter(function (p) { return p && !/^(電視劇|偶像劇|連續劇|電影)|主題曲|片頭曲|片尾曲|插曲/.test(p); });
+      if (parts.length >= 2) { artist = artistName(parts[0]); songTitle = parts[1]; structured = true; }
+      else {
+        songTitle = parts[0] || dropTags(flat);
+        // "王力宏 Wang Leehom 2019 福利秀 … 大城小愛": the singer's own name in front is not the song
+        [c, chanArtist].forEach(function (name) { if (name && songTitle.indexOf(name) === 0 && songTitle.length > name.length) songTitle = squash(songTitle.slice(name.length)); });
+      }
+    }
+    songTitle = chinesePart(dropTags(dropAsides(songTitle)));
+    var artists = [];
+    [artist, chanArtist].forEach(function (a) { if (a && artists.indexOf(a) < 0) artists.push(a); });
+    return { title: songTitle, artist: artists[0] || '', artists: artists, structured: structured, text: raw + ' ' + chan };
+  }
+
+  function trackBase(name) { return squash(String(name || '').replace(/[（(\[【][^（()）\[\]【】]*[)）\]】]/g, ' ').replace(/\s+-\s+.*$/, '')); }
+  function trackYear(r) { var y = parseInt(String((r && r.releaseDate) || '').slice(0, 4), 10); return y > 1900 && y < 2100 ? y : null; }
+  function sameArtist(a, b) { a = plainKey(a); b = plainKey(b); return !!a && !!b && (a.indexOf(b) >= 0 || b.indexOf(a) >= 0); }
+  function knownArtist(guess, r) {
+    var name = plainKey(r.artistName);
+    return (guess.artists || []).some(function (a) { return sameArtist(a, r.artistName); }) || (name.length >= 2 && plainKey(guess.text).indexOf(name) >= 0);
+  }
+  /** The song as the catalogue names it, with the earliest year that artist released it. */
+  function asSong(results, r) {
+    var key = plainKey(trackBase(r.trackName)), year = null;
+    results.forEach(function (x) {
+      var y = trackYear(x);
+      if (y && x.artistName === r.artistName && plainKey(trackBase(x.trackName)) === key && (year === null || y < year)) year = y;
+    });
+    return { title: trackBase(r.trackName), artist: squash(String(r.artistName || '').replace(/[（(][^（()）]*[)）]/g, ' ')), year: year };
+  }
+  /**
+   * Among catalogue search results, the one that is the guessed song; null when none has that title.
+   * needSinger: only accept a song whose singer is named in the video (used when the search had no singer in it).
+   */
+  function pickCatalogueTrack(results, guess, needSinger) {
+    var want = plainKey(guess && guess.title);
+    if (!want || !results) return null;
+    var exactKnown = null, exact = null, near = null;
+    results.forEach(function (r) {
+      var k = plainKey(trackBase(r.trackName)), singer = plainKey(r.artistName);
+      if (!k) return;
+      var known = knownArtist(guess, r);
+      if (k === want) { if (known && !exactKnown) exactKnown = r; if (!exact) exact = r; return; }
+      if (!known || near) return;
+      var lo = Math.min(k.length, want.length), hi = Math.max(k.length, want.length);
+      if (want === singer + k || want === k + singer) near = r;                                   // "韋禮安 有沒有"
+      else if (lo >= 2 && lo / hi >= 0.6 && (k.indexOf(want) >= 0 || want.indexOf(k) >= 0)) near = r;
+    });
+    var best = exactKnown || near || (needSinger ? null : exact);
+    return best ? asSong(results, best) : null;
+  }
+  /** For a video title with no clear shape: which of the artist's own songs is named in it (the longest name wins). */
+  function findTrackInTitle(results, guess) {
+    if (!results || !guess) return null;
+    var text = plainKey(guess.text), best = null, bestLen = 0;
+    results.forEach(function (r) {
+      if (!(guess.artists || []).some(function (a) { return sameArtist(a, r.artistName); })) return;
+      var k = plainKey(trackBase(r.trackName));
+      if (k.length < 2 || (/^[a-z0-9]+$/.test(k) && k.length < 4) || text.indexOf(k) < 0) return;
+      if ((guess.artists || []).some(function (a) { return plainKey(a) === k; }) || plainKey(r.artistName) === k) return;   // a song named after the singer
+      if (k.length > bestLen) { best = r; bestLen = k.length; }
+    });
+    return best ? asSong(results, best) : null;
+  }
+  function songLine(yt, info) {
+    var clean = function (v) { return squash(String(v == null ? '' : v).replace(/[|｜\t]/g, '／')); };
+    return 'https://youtu.be/' + yt + ' | ' + clean(info.title) + ' | ' + clean(info.artist) + ' | ' + (info.year || '');
+  }
+
   // ------------------------------------------------------------------ misc
   function fmtTime(sec) {
     sec = Math.max(0, Math.floor(sec || 0));
@@ -400,6 +521,10 @@
     makeClock: makeClock,
     parseYouTubeId: parseYouTubeId,
     parseSongLines: parseSongLines,
+    parseVideoTitle: parseVideoTitle,
+    pickCatalogueTrack: pickCatalogueTrack,
+    findTrackInTitle: findTrackInTitle,
+    songLine: songLine,
     fmtTime: fmtTime,
     mulberry32: mulberry32,
     shuffle: shuffle,
