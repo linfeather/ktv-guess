@@ -300,6 +300,78 @@
     return ids(groups[0]).concat(ids(groups[1]), ids(groups[2]));
   }
 
+  // ------------------------------------------------------------ three choices
+  /** Text reduced to what is sung: no spaces or punctuation, lower case. Used to spot repeats. */
+  function plainKey(text) {
+    return String(text || '').replace(/[\s\u3000，,。.!！?？、·・\-–—_'"“”‘’()（）\[\]【】《》「」〈〉~～:：\/\\|｜]/g, '').toLowerCase();
+  }
+
+  function mixIn(answer, others, rng) {
+    var options = shuffle([answer].concat(others), rng);
+    return { options: options, answer: options.indexOf(answer) };
+  }
+
+  /**
+   * 三選一 for a lyric question: the real line and two other sung lines of the same song,
+   * as close to it in length as the song offers. The line just sung and repeats of the
+   * answer are never offered. Returns { options: [3 texts], answer: index }, or null
+   * when the song has too few different lines.
+   */
+  function pickChoices(lines, idx, rng) {
+    var target = lines[idx];
+    if (!target) return null;
+    var prev = -1, k;
+    for (k = idx - 1; k >= 0; k--) { if (lines[k].kind === 'lyric') { prev = k; break; } }
+    var seen = {};
+    seen[plainKey(target.text)] = 1;
+    var pool = [];
+    lines.forEach(function (l, i) {
+      if (i === idx || l.kind !== 'lyric') return;
+      var key = plainKey(l.text);
+      if (!key || seen[key]) return;
+      seen[key] = 1;
+      pool.push({ text: l.text, d: Math.abs((l.n || 0) - (target.n || 0)), prev: i === prev });
+    });
+    var usable = pool.filter(function (p) { return !p.prev; });
+    if (usable.length < 2) usable = pool;   // a very short song: better the line just sung than no question
+    if (usable.length < 2) return null;
+    usable.sort(function (a, b) { return a.d - b.d; });
+    var cut = usable[1].d;
+    var close = usable.filter(function (p) { return p.d <= cut; });
+    var others = shuffle(close, rng).slice(0, 2).map(function (p) { return p.text; });
+    return mixIn(target.text, others, rng);
+  }
+
+  /**
+   * 三選一 for the title round: the real title and two other titles from the song list,
+   * by the same artist when there are any, otherwise from the nearest years.
+   * Returns { options: [3 titles], answer: index }, or null when the list is too small.
+   */
+  function pickTitleChoices(songs, idx, rng) {
+    var target = songs[idx];
+    if (!target) return null;
+    var seen = {};
+    seen[plainKey(target.title)] = 1;
+    var same = [], rest = [];
+    songs.forEach(function (s, i) {
+      if (i === idx) return;
+      var key = plainKey(s.title);
+      if (!key || seen[key]) return;
+      seen[key] = 1;
+      var item = { title: s.title, d: target.year && s.year ? Math.abs(s.year - target.year) : 99 };
+      if (s.artist && s.artist === target.artist) same.push(item); else rest.push(item);
+    });
+    var picks = shuffle(same, rng).slice(0, 2);
+    var need = 2 - picks.length;
+    if (need > 0) {
+      var near = rest.filter(function (p) { return p.d <= 3; });
+      if (near.length < need) near = rest.slice().sort(function (a, b) { return a.d - b.d; }).slice(0, need);
+      picks = picks.concat(shuffle(near, rng).slice(0, need));
+    }
+    if (picks.length < 2) return null;
+    return mixIn(target.title, picks.map(function (p) { return p.title; }), rng);
+  }
+
   var SIMP_ONLY ='们这说爱时会对没来还让过样开见离个为么难听谁边远亲岁泪梦飞风云电话认识总应该双欢乐声张长门问间关东车马鸟鱼书画学习当处实现发头几后给请谢记忆题热场机变带红绿蓝丽单纯灯轻静惯坚强终于';
   var TRAD_ONLY = '們這說愛時會對沒來還讓過樣開見離個為麼難聽誰邊遠親歲淚夢飛風雲電話認識總應該雙歡樂聲張長門問間關東車馬鳥魚書畫學習當處實現發頭幾後給請謝記憶題熱場機變帶紅綠藍麗單純燈輕靜慣堅強終於';
 
@@ -332,6 +404,8 @@
     mulberry32: mulberry32,
     shuffle: shuffle,
     playOrder: playOrder,
+    pickChoices: pickChoices,
+    pickTitleChoices: pickTitleChoices,
     looksSimplified: looksSimplified,
   };
 });

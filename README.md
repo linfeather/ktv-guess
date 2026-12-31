@@ -33,8 +33,17 @@ Double-click `start.bat` (Windows) or `start.command` (macOS). It starts a small
 | 隨機挑後面一句歌詞出題 | `L` | 音樂播到那一句前自動停，顯示 ★ 和「共 N 個字」 |
 | 下一句就出題 | `K` | 同上，停在最近的下一句 |
 | 提示一個字 | `H` | 翻開一顆星 |
+| 求救：三選一 | `Q` | 出現 A／B／C 三句，只有一句是對的（猜歌名時按，是三個歌名） |
+| 求救：提示兩個字 | `W` | 一次翻開兩顆星 |
+| 求救：求救親友 | `E` | 倒數計時（預設 30 秒），再按一次取消 |
 | 公布答案 | `Enter` | 整句翻開 |
 | 繼續播 | `空白鍵` | 影片回來，那一句顯示在下方 |
+
+玩法參考《百萬大歌星》：每隊有「三選一、兩個字、求救親友」三種求救，各一次。在後台「分數」那一格點隊伍旁的求救，就會用掉、在大螢幕生效，大螢幕分數旁的小圓點會熄掉；點錯再點一下還回去。直接按 `Q` `W` `E` 則不算在任何一隊頭上。
+
+不想記按鍵的話：後台右上角黃色的大按鈕永遠是「下一步」（公布歌名 → 出歌詞題 → 公布答案 → 繼續播放），換歌按粉紅色的「下一首」。後台上方有一行字會寫現在該按什麼，「教學」按鈕裡有完整說明。
+
+The lifelines follow the TV show 百萬大歌星: three choices (`Q`), two characters (`W`) and ask-a-friend with a countdown (`E`), one of each per team, used from the team rows in the host console. The yellow button at the top right of the host console always performs the next step of the round.
 
 其他：`空白鍵` 播放／暫停，`←` `→` 倒退／快轉 5 秒，`↑` `↓` 音量，`V` 遮住／顯示影片，`S` 分數，`Esc` 取消出題，`P` 回上一首。
 
@@ -67,7 +76,7 @@ https://www.youtube.com/watch?v=xxxxxxxxxxx | 歌名 | 歌手 | 2012
 
 ## 常見狀況 / Troubleshooting
 
-- **播出來是廣告**：按 `V` 顯示影片，在大螢幕視窗點「略過廣告」，再按 `V` 遮回去。同一個瀏覽器登入 YouTube Premium 就不會有廣告。
+- **播出廣告**：YouTube 有時會在歌曲前插廣告。大螢幕會自動顯示廣告畫面並寫「廣告時間」；等它播完，或把滑鼠移到大螢幕點影片上的「略過」，歌會自己從頭開始，畫面也會自動遮回去。用已登入 YouTube Premium 的瀏覽器不會有廣告。
 - **大螢幕寫「請在這個視窗點一下」**：瀏覽器擋了自動播放，在那個視窗點一下就好。
 - **這首播不出來**：上傳者關閉了嵌入，或影片被下架。按 `N` 換下一首，或在歌單把它停用。
 - **後台顯示「尚未連到大螢幕」**：兩個視窗要在同一個瀏覽器、同一個網址開（都用線上版，或都用 `localhost:8765`）。

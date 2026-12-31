@@ -32,6 +32,9 @@
     autoSkip: true,    // a video that cannot play is skipped by itself
     onlySynced: false,
     bestFirst: true,   // songs whose lyric timing is matched to the video are drawn first
+    sosSecs: 30,       // 求救親友: seconds on the countdown
+    lifelines: true,   // each team's three lifelines are shown on the big screen
+    adShow: true,      // show the picture while YouTube plays an advert, so that it can be skipped
     eraA: true, eraB: true, eraC: true,
   };
   var YT_ERR = {
@@ -47,6 +50,7 @@
     'n': ['next'], 'p': ['prev'], 'r': ['reveal'], 'v': ['peek'],
     '1': ['hint', { k: 'y' }], '2': ['hint', { k: 'a' }], '3': ['hint', { k: 'n' }],
     'l': ['lyricRandom'], 'k': ['lyricNext'], 'h': ['lyricHint'],
+    'q': ['choices'], 'w': ['lyricHint2'], 'e': ['sos'],
     'ArrowLeft': ['seekBy', { d: -5 }], 'ArrowRight': ['seekBy', { d: 5 }],
     'ArrowUp': ['volBy', { d: 5 }], 'ArrowDown': ['volBy', { d: -5 }],
     '0': ['restart'], 's': ['scoresToggle'], 't': ['offsetTap'], 'f': ['fullscreen'],
@@ -84,6 +88,16 @@
     }).join('');
   }
 
+  /** 三選一 as three lettered rows; the right one is marked only when asked to. */
+  function optsHTML(opts, mark) {
+    return opts.list.map(function (o, k) {
+      var cls = mark ? (k === opts.ans ? ' right' : ' wrong') : '';
+      return '<div class="opt' + cls + '"><b>' + 'ABC'.charAt(k) + '</b><span class="tx">' + esc(o) + '</span></div>';
+    }).join('');
+  }
+  /** The three lifelines of 百萬大歌星: key, mark on the big screen, name. */
+  var LIFELINES = [['c', '三', '三選一'], ['w', '二', '兩個字'], ['s', '友', '求救親友']];
+
   function bindKeys(run) {
     document.addEventListener('keydown', function (e) {
       if (e.ctrlKey || e.metaKey || e.altKey) return;
@@ -119,15 +133,17 @@
       rev: false, lp: '', peek: null, hints: { y: false, a: false, n: false },
       ps: -1, t: 0, dur: 0, vol: store.get('ktv.vol', 100), err: null, blocked: false,
       lyr: { status: 'idle' }, off: 0, line: -1,
-      ch: null, used: [], cap: null,
+      ch: null, used: [], cap: null, topts: null, sos: null, ad: false,
       teams: Array.isArray(saved.teams) && saved.teams.length ? saved.teams : [{ name: '藍隊', score: 0 }, { name: '粉隊', score: 0 }],
       showScores: saved.showScores !== false,
       played: saved.played || {},
       set: Object.assign({}, DEFAULT_SET, store.get('ktv.set.v1', {})),
       songsVer: 0, linesVer: 0, toast: null,
     };
+    S.teams.forEach(function (t) { if (!t.ll) t.ll = {}; });
     var songs = [];
     var lines = [];
+    var loadAt = 0, adLast = 0, adRise = 0;
     var order = Array.isArray(saved.order) ? saved.order : [];
     var hist = Array.isArray(saved.hist) ? saved.hist : [];
     var overrides = store.get('ktv.ov.v1', {});
@@ -231,6 +247,7 @@
             onStateChange: function (e) {
               S.ps = e.data;
               if (e.data === 1) { S.err = null; S.blocked = false; errStreak = 0; clearTimeout(blockTimer); }
+              if (e.data !== -1) S.ad = false;   // the advert is over: cover the song again at once
               markDirty();
               frame();
             },
@@ -274,6 +291,7 @@
       if (!song || !ready) return;
       S.cur = i; S.ended = false; S.rev = false; S.lp = ''; S.peek = null;
       S.hints = { y: false, a: false, n: false };
+      S.topts = null; S.sos = null; S.ad = false; adLast = 0; adRise = 0; loadAt = performance.now();
       S.err = null; S.blocked = false; S.ch = null; S.used = []; S.cap = null; S.line = -1; S.t = 0; S.dur = 0;
       lines = []; S.linesVer++;
       S.played[song.yt] = 1;
@@ -288,7 +306,7 @@
       if (S.set.autoplay) {
         player.loadVideoById({ videoId: song.yt, startSeconds: startOf(song) });
         blockTimer = setTimeout(function () {
-          if (S.cur === i && S.err == null && S.ps !== 1 && S.ps !== 2 && S.ps !== 3) { S.blocked = true; markDirty(); }
+          if (S.cur === i && S.err == null && S.ps !== 1 && S.ps !== 2 && S.ps !== 3 && !S.ad) { S.blocked = true; markDirty(); }
         }, 4500);
       } else {
         player.cueVideoById({ videoId: song.yt, startSeconds: startOf(song) });
@@ -571,6 +589,44 @@
         var idx = C.pickHidden(hiddenOnes);
         if (idx >= 0) S.ch.rev[idx] = true;
       },
+      lyricHint2: function () {
+        if (S.lp !== 'ask' || !S.ch) { toast('「提示兩個字」要在歌詞題進行中才能用', 'err'); return; }
+        CMD.lyricHint(); CMD.lyricHint();
+        sfx('point');
+      },
+      choices: function () {
+        var c;
+        if (S.lp === 'ask' && S.ch) {
+          if (S.ch.opts) return;
+          c = S.ch.i >= 0 ? C.pickChoices(lines, S.ch.i) : null;
+          if (!c) { toast('這一題沒辦法三選一：這首可用的歌詞太少，或是自己出的題', 'err'); return; }
+          S.ch.opts = { list: c.options, ans: c.answer };
+        } else if (S.cur >= 0 && !S.rev && !S.lp && !S.ended) {
+          if (S.topts) return;
+          c = C.pickTitleChoices(songs, S.cur);
+          if (!c) { toast('歌單太少，沒辦法三選一', 'err'); return; }
+          S.topts = { list: c.options, ans: c.answer };
+        } else { toast('「三選一」要在猜歌名或歌詞題進行中才能用', 'err'); return; }
+        sfx('point');
+      },
+      sos: function () {
+        if (S.sos) { S.sos = null; return; }
+        if (S.cur < 0 || S.ended) return;
+        var secs = clamp(Math.round(Number(S.set.sosSecs) || 30), 1, 600);
+        S.sos = { end: Date.now() + secs * 1000, left: secs };
+        sfx('point');
+      },
+      lifeline: function (a) {
+        var team = S.teams[Number(a.i)], k = a.k;
+        if (!team || !/^[cws]$/.test(k)) return;
+        if (!team.ll) team.ll = {};
+        if (team.ll[k]) { team.ll[k] = false; saveGame(); return; }   // clicked by mistake: give it back
+        var inAsk = S.lp === 'ask' && !!S.ch, inTitle = S.cur >= 0 && !S.rev && !S.lp && !S.ended;
+        if (k === 'w' ? !inAsk : (k === 'c' ? !(inAsk || inTitle) : S.cur < 0)) { toast('現在沒有題目，這個求救先留著', 'err'); return; }
+        team.ll[k] = true;
+        saveGame();
+        if (k === 'c') CMD.choices(); else if (k === 'w') CMD.lyricHint2(); else if (!S.sos) CMD.sos();
+      },
       lyricReveal: function () {
         if (S.lp !== 'ask' || !S.ch) return;
         S.ch.rev = S.ch.rev.map(function () { return true; });
@@ -615,9 +671,9 @@
         saveGame();
       },
       teamName: function (a) { var team = S.teams[Number(a.i)]; if (team) { team.name = String(a.name || '').slice(0, 12) || '隊伍'; saveGame(); } },
-      teamAdd: function () { if (S.teams.length < 6) { S.teams.push({ name: '第 ' + (S.teams.length + 1) + ' 隊', score: 0 }); saveGame(); } },
+      teamAdd: function () { if (S.teams.length < 6) { S.teams.push({ name: '第 ' + (S.teams.length + 1) + ' 隊', score: 0, ll: {} }); saveGame(); } },
       teamRemove: function (a) { if (S.teams.length > 1) { S.teams.splice(Number(a.i), 1); saveGame(); } },
-      scoresReset: function () { S.teams.forEach(function (t) { t.score = 0; }); saveGame(); },
+      scoresReset: function () { S.teams.forEach(function (t) { t.score = 0; t.ll = {}; }); saveGame(); },
       scoresToggle: function () { S.showScores = !S.showScores; saveGame(); },
       setting: function (a) {
         if (!(a.k in DEFAULT_SET)) return;
@@ -682,7 +738,8 @@
       gameReset: function () {
         S.played = {}; hist = []; order = []; S.ended = false; S.cur = -1; S.round = 0;
         S.lp = ''; S.ch = null; S.rev = false; S.cap = null; S.err = null; lines = []; S.linesVer++; S.lyr = { status: 'idle' };
-        S.teams.forEach(function (t) { t.score = 0; });
+        S.teams.forEach(function (t) { t.score = 0; t.ll = {}; });
+        S.topts = null; S.sos = null; S.ad = false;
         try { if (ready) player.stopVideo(); } catch (e) { /* ignore */ }
         saveGame(); refreshCounts();
         toast('已重新開始：分數歸零，所有歌都可以再出一次');
@@ -739,17 +796,20 @@
     }
     function coverOn() {
       if (S.cur < 0 || S.ended) return true;
+      if (S.ad && S.set.adShow) return false;   // an advert: show it, its Skip button is inside the picture
       if (S.peek != null) return !S.peek;
       if (S.lp === 'ask' || S.lp === 'answer') return true;
       if (S.lp === 'armed' && S.set.coverArmed) return true;
       return !S.rev;
     }
     var dom = {};
-    ['startOverlay', 'roundNo', 'modeLabel', 'scores', 'cTitle', 'cArtist', 'cYear', 'subLead', 'subMain', 'subCount', 'subCountN', 'subCountNote', 'stageMsg', 'lobbySub', 'endScreen', 'endScores', 'nyeChip', 'nyeBanner', 'startNote'].forEach(function (id) { dom[id] = document.getElementById(id); });
+    ['startOverlay', 'roundNo', 'modeLabel', 'scores', 'cTitle', 'cArtist', 'cYear', 'subLead', 'subMain', 'subCount', 'subCountN', 'subCountNote', 'subOpts', 'sos', 'sosLeft', 'stageMsg', 'lobbySub', 'endScreen', 'endScores', 'nyeChip', 'nyeBanner', 'startNote'].forEach(function (id) { dom[id] = document.getElementById(id); });
 
     function teamsHTML() {
       return S.teams.map(function (t, i) {
-        return '<div class="team" data-i="' + i + '" style="--tc:' + TEAM_COLORS[i % TEAM_COLORS.length] + '"><span class="nm">' + esc(t.name) + '</span><span class="pts">' + t.score + '</span></div>';
+        var ll = t.ll || {};
+        var marks = S.set.lifelines ? '<span class="lls">' + LIFELINES.map(function (p) { return '<i class="ll' + (ll[p[0]] ? ' used' : '') + '" data-k="' + p[0] + '">' + p[1] + '</i>'; }).join('') + '</span>' : '';
+        return '<div class="team" data-i="' + i + '" style="--tc:' + TEAM_COLORS[i % TEAM_COLORS.length] + '"><span class="nm">' + esc(t.name) + '</span>' + marks + '<span class="pts">' + t.score + '</span></div>';
       }).join('');
     }
     function renderStage() {
@@ -759,6 +819,7 @@
       setAttr(body, 'data-phase', ph);
       setAttr(body, 'data-cover', coverOn() ? 'on' : 'off');
       setAttr(body, 'data-playing', S.ps === 1 ? '1' : '0');
+      setAttr(body, 'data-opts', ((ph === 'ask' || ph === 'answer') && S.ch && S.ch.opts) || (ph === 'title' && S.topts) ? '1' : '0');
       dom.startOverlay.hidden = S.started;
       setText(dom.startNote, S.apiFail && !S.apiReady ? '連不上 YouTube。請確認網路，並用 http://localhost 開啟這個頁面。' : (S.apiReady ? '' : '正在連接 YouTube…'));
 
@@ -800,7 +861,7 @@
         setText(dom.subCountNote, words ? '英文一個單字算一格' : '');
       } else {
         dom.subCount.hidden = true;
-        setHTML(dom.subLead, '');
+        setHTML(dom.subLead, ph === 'title' && S.topts ? '<b>三選一</b><span class="prev">歌名是哪一個？</span>' : '');
         var cap = '';
         if (S.cap) cap = S.cap.text;
         else if (S.set.karaoke && S.rev && !S.lp && S.line >= 0 && lines[S.line] && lines[S.line].kind === 'lyric') {
@@ -810,9 +871,18 @@
         setHTML(dom.subMain, cap ? '<span class="cap">' + esc(cap) + '</span>' : '');
       }
 
+      var opts = null;
+      if ((ph === 'ask' || ph === 'answer') && S.ch && S.ch.opts) opts = S.ch.opts;
+      else if (ph === 'title' && S.topts) opts = S.topts;
+      dom.subOpts.hidden = !opts;
+      setHTML(dom.subOpts, opts ? optsHTML(opts, ph === 'answer') : '');
+      dom.sos.hidden = !S.sos;
+      setText(dom.sosLeft, S.sos ? String(S.sos.left) : '');
+
       var msg = '';
       if (S.apiFail && !S.apiReady) msg = '連不上 YouTube，請檢查網路後重新整理';
       else if (S.err != null) msg = '這首播不出來，換下一首';
+      else if (S.ad) msg = '廣告時間，歌曲馬上開始';
       else if (S.blocked) msg = '請在這個視窗點一下，讓瀏覽器播放聲音';
       setText(dom.stageMsg, msg);
       setText(dom.lobbySub, S.started ? '主持人按 N 開始第一首（共 ' + S.total + ' 首）' : '');
@@ -852,6 +922,14 @@
         var raw = 0;
         try { raw = player.getCurrentTime() || 0; } catch (e) { raw = S.t; }
         var playing = S.ps === 1;
+        if (S.ps === -1 && S.err == null) {
+          // "unstarted" while the clock runs is a pre-roll advert; a stalled player's clock stands still
+          if (!S.ad) {
+            if (adLast > 0 && raw > adLast + 0.05 && raw < adLast + 2) adRise++;
+            if (adRise >= 2 && now - loadAt > 1200) { S.ad = true; S.blocked = false; clearTimeout(blockTimer); markDirty(); }
+          }
+          adLast = raw;
+        } else if (S.ad) { S.ad = false; markDirty(); }
         if (seekGuard) {
           if (now > seekGuard.until || Math.abs(raw - seekGuard.t) < 2) seekGuard = null;
         }
@@ -877,9 +955,14 @@
           }
         }
 
-        var li = S.lyr.synced && lines.length ? C.lineIndexAt(lines, est - S.off) : -1;
+        var li = S.lyr.synced && lines.length && !S.ad ? C.lineIndexAt(lines, est - S.off) : -1;
         if (li !== S.line) { S.line = li; markDirty(); }
         if (S.cap && est > S.cap.until) { S.cap = null; markDirty(); }
+      }
+      if (S.sos) {
+        var left = Math.max(0, Math.ceil((S.sos.end - Date.now()) / 1000));
+        if (left !== S.sos.left) { S.sos.left = left; markDirty(); }
+        if (left <= 0) { S.sos = null; sfx('stop'); markDirty(); }
       }
       frame();
     }
@@ -960,7 +1043,7 @@
 
     var H = { s: null, song: null, next: null, cover: true, phase: 'lobby', songs: [], lines: [], songsVer: -1, linesVer: -1, last: 0, filter: '', seeking: false, toastId: 0, asked: 0, teamsKey: '', overLines: false };
     var d = {};
-    ['hConn', 'hErr', 'hToast', 'hRound', 'hTitle', 'hArtist', 'hYear', 'hBadges', 'hNext', 'hPlay', 'hTime', 'hSeek', 'hVol', 'hPeek', 'hLyrStatus', 'hChBox', 'hChState', 'hCh', 'hTeams', 'hOff', 'hLines', 'hSongs', 'hSongCount', 'hFilter', 'hManual', 'hManualForm', 'hScoresToggle', 'songsMsg'].forEach(function (id) { d[id] = document.getElementById(id); });
+    ['hConn', 'hErr', 'hToast', 'hRound', 'hTitle', 'hArtist', 'hYear', 'hBadges', 'hGuide', 'hTopts', 'hNext', 'hMain', 'hPlay', 'hTime', 'hSeek', 'hVol', 'hPeek', 'hLyrStatus', 'hChBox', 'hChState', 'hCh', 'hTeams', 'hOff', 'hLines', 'hSongs', 'hSongCount', 'hFilter', 'hManual', 'hManualForm', 'hScoresToggle', 'songsMsg'].forEach(function (id) { d[id] = document.getElementById(id); });
 
     function send(name, args) { post({ type: 'cmd', name: name, args: args || {} }); }
     var toastTimer = null;
@@ -982,6 +1065,21 @@
       if (l.delta != null && l.delta > 2.5) return [text + '歌詞版本和這支影片長度差 ' + l.delta.toFixed(0) + ' 秒，出題前先看右邊亮的那句對不對。', 'warn'];
       return [text, ''];
     }
+    /** One line telling the host what to press next. */
+    function guide(s) {
+      if (!s.started) return '先到大螢幕視窗按「開始」。';
+      if (H.phase === 'end') return '全部播完了。要再玩一輪：設定 → 重新開始這一場。';
+      if (s.cur < 0) return '按「下一首」（N）播第一首。';
+      if (s.ad) return 'YouTube 廣告中：等它播完，或到大螢幕點影片上的「略過」。';
+      if (H.phase === 'title') return '大家猜歌名。提示：1 年份、2 歌手、3 字數、Q 三選一。猜到了按 R 公布歌名。';
+      if (H.phase === 'revealed') return '歌名已公布。玩接歌詞：按 L 隨機出題，或 K 下一句就出題。不玩就按 N 下一首。';
+      if (H.phase === 'armed') return '題目選好了，音樂唱到那一句前會自己停。不要這題按 Esc。';
+      if (H.phase === 'ask') return '等大家接唱。求救：Q 三選一、W 兩個字、E 求救親友。好了按 Enter 公布答案。';
+      if (H.phase === 'answer') return '答對的隊伍按 +1。按空白鍵繼續播放，或 N 下一首。';
+      return '';
+    }
+    /** The one big button: whatever comes next in the round. */
+    var MAIN = { title: ['reveal', '公布歌名', 'R'], revealed: ['lyricRandom', '出歌詞題', 'L'], armed: ['lyricCancel', '取消這題', 'Esc'], ask: ['lyricReveal', '公布答案', 'Enter'], answer: ['lyricContinue', '繼續播放', '空白鍵'] };
     var PHASE_LABEL = { lobby: '還沒開始', title: '猜歌名中', revealed: '歌名已公布', armed: '歌詞題準備中', ask: '歌詞題：等大家回答', answer: '歌詞答案已公布', end: '全部播完' };
 
     function render() {
@@ -992,7 +1090,8 @@
       var err = '';
       if (!s.started) err = '大螢幕視窗還在開始畫面。請到那個視窗按「開始」。';
       else if (s.err != null) err = '這首播不出來：' + (YT_ERR[s.err] || '播放錯誤') + '（代碼 ' + s.err + '）。<button data-act="errNext" class="btn-primary">換下一首</button>';
-      else if (s.blocked) err = '瀏覽器擋住了自動播放。請到大螢幕視窗點一下畫面。';
+      else if (s.ad) err = 'YouTube 正在播廣告，播完會自動開始這首歌。想略過：到大螢幕點影片上的「略過」。';
+      else if (s.blocked) err = '還沒開始播。如果大螢幕是廣告，等它播完；不是的話，到大螢幕視窗點一下畫面。';
       else if (s.apiFail && !s.apiReady) err = '大螢幕連不上 YouTube，請檢查網路。';
       setHTML(d.hErr, err);
       d.hErr.hidden = !err;
@@ -1012,7 +1111,13 @@
         if (song.sync === 'ok') badges += badge('歌詞已同步', 'ok');
         else if (song.sync === 'check') badges += badge('歌詞需對時', 'warn');
       }
+      if (s.sos) badges += badge('求救親友倒數 ' + s.sos.left + ' 秒', 'live');
       setHTML(d.hBadges, badges);
+      setText(d.hGuide, guide(s));
+      var main = s.ad || s.err != null ? null : MAIN[H.phase];
+      d.hMain.hidden = !main;
+      if (main) { setAttr(d.hMain, 'data-cmd', main[0]); setHTML(d.hMain, main[1] + ' <kbd>' + main[2] + '</kbd>'); }
+      setHTML(d.hTopts, s.topts && !s.rev ? optsHTML(s.topts, true) : '');
       setText(d.hNext, H.next ? '下一首：' + H.next.title + '／' + H.next.artist : (s.started ? '後面沒有歌了' : ''));
 
       // transport
@@ -1037,18 +1142,19 @@
         else if (s.lp === 'ask') state = '音樂已停，大螢幕顯示 ' + ch.n + ' 顆星';
         else if (s.lp === 'answer') state = '答案已公布，按空白鍵繼續播';
         setText(d.hChState, state);
-        setHTML(d.hCh, ch.text ? esc(ch.text) + '<small>' + ch.n + ' 個字</small>' : '（只給字數：' + ch.n + ' 個字）');
+        setHTML(d.hCh, (ch.text ? esc(ch.text) + '<small>' + ch.n + ' 個字</small>' : '（只給字數：' + ch.n + ' 個字）') + (ch.opts ? '<div class="opts">' + optsHTML(ch.opts, true) + '</div>' : ''));
       }
       setText(d.hOff, (s.off > 0 ? '+' : '') + Number(s.off || 0).toFixed(2));
 
       // teams (do not rebuild while a name is being typed)
-      var key = s.teams.map(function (t) { return t.name + ':' + t.score; }).join('|');
+      var key = s.teams.map(function (t) { var ll = t.ll || {}; return t.name + ':' + t.score + ':' + LIFELINES.map(function (p) { return ll[p[0]] ? 1 : 0; }).join(''); }).join('|');
       if (key !== H.teamsKey && !(document.activeElement && document.activeElement.closest && document.activeElement.closest('#hTeams'))) {
         H.teamsKey = key;
         d.hTeams.innerHTML = s.teams.map(function (t, i) {
           return '<div class="tm" data-i="' + i + '" style="--tc:' + TEAM_COLORS[i % TEAM_COLORS.length] + '">' +
             '<input type="text" value="' + esc(t.name) + '" maxlength="12" aria-label="隊名">' +
             '<button data-act="minus" aria-label="扣一分">−1</button><span class="pts">' + t.score + '</span><button data-act="plus" class="btn-strong" aria-label="加一分">+1</button>' +
+            '<span class="lls">' + LIFELINES.map(function (p) { var used = (t.ll || {})[p[0]]; return '<button data-act="ll" data-k="' + p[0] + '" class="btn-mini ll' + (used ? ' used' : '') + '" title="' + (used ? '已用過，點一下還回去' : '使用「' + p[2] + '」') + '">' + p[2] + '</button>'; }).join('') + '</span>' +
             (s.teams.length > 1 ? '<button data-act="rm" class="btn-mini" aria-label="移除這一隊">移除</button>' : '') + '</div>';
         }).join('');
       } else if (key !== H.teamsKey) {
@@ -1142,6 +1248,7 @@
         else if (act === 'toggleSong' && songRow) send('songToggle', { yt: songRow.dataset.yt });
         else if (act === 'plus' && teamRow) send('score', { i: Number(teamRow.dataset.i), d: 1 });
         else if (act === 'minus' && teamRow) send('score', { i: Number(teamRow.dataset.i), d: -1 });
+        else if (act === 'll' && teamRow) send('lifeline', { i: Number(teamRow.dataset.i), k: actBtn.dataset.k });
         else if (act === 'rm' && teamRow) twoStep(actBtn, function () { H.teamsKey = ''; send('teamRemove', { i: Number(teamRow.dataset.i) }); });
         else if (act === 'scoresReset') twoStep(actBtn, function () { send('scoresReset'); });
         else if (act === 'gameReset') twoStep(actBtn, function () { send('gameReset'); });

@@ -54,6 +54,9 @@ body[data-phase="ask"] #modeLabel, body[data-phase="answer"] #modeLabel, body[da
 #scores .team .pts { font-family: var(--num); font-weight: 800; font-size: 1.35em; color: var(--white); min-width: 1.2em; text-align: right; }
 #scores .team.bump { animation: bump .5s cubic-bezier(.2, 1.6, .4, 1); }
 @keyframes bump { 0% { transform: scale(1); } 40% { transform: scale(1.28); } 100% { transform: scale(1); } }
+#scores .lls { display: inline-flex; gap: .22em; align-self: center; }
+#scores .ll { font-style: normal; font-size: .6em; font-weight: 700; width: 1.75em; height: 1.75em; border-radius: 50%; display: inline-flex; align-items: center; justify-content: center; background: var(--tc, var(--blue)); color: #fff; }
+#scores .ll.used { background: transparent; color: var(--line); box-shadow: inset 0 0 0 1px var(--line); text-decoration: line-through; }
 #nyeChip { font-family: var(--num); font-weight: 500; font-size: .82em; color: var(--mute); white-space: nowrap; }
 #nyeChip b { color: var(--gold); font-weight: 800; }
 
@@ -92,6 +95,30 @@ body[data-cover="off"] #card .card-row:nth-child(3) { display: none; }
 #subCount b { font-family: var(--num); font-weight: 800; font-size: 2.6em; line-height: 1; color: var(--gold); }
 #subCount small { font-size: .55em; margin-left: 1em; }
 body[data-phase="ask"] #subs, body[data-phase="answer"] #subs { bottom: auto; top: 20vh; }
+
+/* 三選一 */
+#subOpts { margin-top: 2.2vh; display: flex; flex-direction: column; align-items: center; gap: 1.1vh; }
+#subOpts .opt { display: flex; align-items: baseline; gap: .7em; min-width: min(70vw, 16em); padding: .18em .9em; border-radius: .45em; background: rgba(20, 11, 36, .86); border: .35vh solid var(--line); font-size: 5vh; font-weight: 900; text-align: left; transition: opacity .3s, border-color .3s, background .3s; }
+#subOpts .opt b { font-family: var(--num); font-weight: 800; color: var(--pink); }
+#subOpts .opt.right { border-color: var(--green); background: #164a37; }
+#subOpts .opt.right b { color: var(--green); }
+#subOpts .opt.wrong { opacity: .35; }
+/* title round: the mystery card keeps the left half, the three titles take the right */
+body[data-phase="title"][data-opts="1"] #card { right: 50vw; }
+body[data-phase="title"][data-opts="1"] .card-title .v { font-size: 7.5vh; }
+body[data-phase="title"][data-opts="1"] #subs { left: 53vw; right: 4vw; top: 22vh; bottom: auto; text-align: left; }
+body[data-phase="title"][data-opts="1"] #subMain { min-height: 0; }
+body[data-phase="title"][data-opts="1"] #subOpts { margin-top: 0; align-items: stretch; }
+body[data-phase="title"][data-opts="1"] #subOpts .opt { min-width: 0; }
+/* with three choices on screen the stars and the count make room */
+body[data-opts="1"][data-phase="ask"] #subs, body[data-opts="1"][data-phase="answer"] #subs { top: 13vh; }
+body[data-opts="1"][data-phase="ask"] #subMain, body[data-opts="1"][data-phase="answer"] #subMain { font-size: min(var(--fs, 10vh), 11vh); }
+body[data-opts="1"] #subCount { margin-top: .6vh; font-size: 3.4vh; }
+body[data-opts="1"] #subLead { margin-bottom: .6vh; }
+
+/* 求救親友 countdown */
+#sos { position: absolute; right: 3vw; top: 44vh; z-index: 3; display: flex; align-items: center; gap: 1vw; padding: 1.2vh 2vw; border-radius: 1.6vh; background: rgba(20, 11, 36, .94); border: .45vh solid var(--pink); font-size: 3.6vh; font-weight: 900; }
+#sos b { font-family: var(--num); font-weight: 800; font-size: 2.3em; line-height: 1; min-width: 1.5em; text-align: center; color: var(--white); }
 body[data-cover="off"] #subs { bottom: 14vh; }
 
 #lobby, #endScreen { position: absolute; inset: 0; display: flex; flex-direction: column; align-items: center; justify-content: center; text-align: center; padding: 6vh 6vw; }
@@ -170,6 +197,8 @@ body[data-view="host"] { font-size: 15px; line-height: 1.45; }
 .badge.bad { background: #5a1f2c; border-color: #8a2f43; color: #ffd0d8; }
 .badge.live { background: var(--blue); border-color: var(--blue); color: #fff; }
 .h-now-side { display: flex; flex-direction: column; gap: 8px; align-items: flex-end; }
+#host .btn-gold.big { font-size: 1.25em; padding: .7em 1.3em; min-width: 11em; }
+#host .h-now-side .btn-primary.big { min-width: 11em; }
 #hNext { color: var(--mute); font-size: .95em; text-align: right; max-width: 340px; }
 
 .h-transport { display: flex; align-items: center; gap: 10px; margin: 12px 0; flex-wrap: wrap; }
@@ -205,6 +234,21 @@ body[data-view="host"] { font-size: 15px; line-height: 1.45; }
 .tm input { flex: 1; min-width: 0; }
 .tm .pts { font-family: var(--num); font-weight: 800; font-size: 1.4em; min-width: 2em; text-align: center; color: var(--gold); }
 .tm button { min-width: 2.6em; }
+.tm { flex-wrap: wrap; }
+.tm .lls { display: flex; gap: 4px; flex-basis: 100%; }
+#host .tm .ll { min-width: 0; }
+#host .tm .ll.used { opacity: .5; text-decoration: line-through; background: transparent; }
+#hGuide { margin-top: 10px; padding: 8px 12px; border-radius: 10px; background: var(--night); border-left: 4px solid var(--blue); font-weight: 700; }
+#hGuide:empty { display: none; }
+.opts { display: grid; gap: 4px; margin-top: 8px; font-size: 15px; font-weight: 700; color: var(--white); }
+.opts:empty { display: none; }
+.opts .opt { display: flex; gap: 8px; padding: 4px 10px; border-radius: 8px; background: var(--velvet); }
+.opts .opt b { font-family: var(--num); color: var(--pink); }
+.opts .opt.right { box-shadow: inset 0 0 0 2px var(--green); }
+.opts .opt.right .tx::after { content: "　✔ 正確"; color: var(--green); }
+.opts .opt.wrong { opacity: .6; }
+.h-ll { align-items: center; gap: 6px; }
+#host .h-ll button { padding: .45em .6em; }
 
 .h-sync { display: flex; align-items: center; gap: 6px; flex-wrap: wrap; font-size: .93em; }
 .h-sync button { padding: .3em .6em; font-size: .92em; }
@@ -249,5 +293,8 @@ dialog legend { font-weight: 900; padding: 0 .5em; }
 dialog label { display: flex; align-items: center; gap: 8px; }
 dialog code { background: var(--night); padding: .1em .4em; border-radius: 6px; }
 .dlg-actions { display: flex; gap: 8px; justify-content: flex-end; flex-wrap: wrap; margin-top: 12px; }
+dialog.wide { width: min(860px, 94vw); max-height: 92vh; overflow: auto; }
+dialog h3 { margin: 14px 0 6px; font-size: 1.05em; color: var(--gold); }
+dialog ol, dialog ul { margin: 0; padding-left: 1.5em; display: grid; gap: 4px; }
 .keys { border-collapse: collapse; width: 100%; }
 .keys td { padding: 5px 8px; border-bottom: 1px solid rgba(74, 51, 120, .45); }
