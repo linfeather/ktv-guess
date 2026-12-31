@@ -125,6 +125,8 @@ YouTube 查不到、或不准在別的網站播放的影片不會加進去，會
 
 A bare YouTube link is enough: the console reads the video's own title through YouTube's oEmbed endpoint and asks the iTunes catalogue (Taiwan store) for the proper names and the year. Write `| title | artist | year` after the link to set them yourself or to correct a wrong guess. Songs you add are kept in this browser on this computer.
 
+內建歌單涵蓋 1990 到 2025 年。只想玩某個年代，就到後台「設定」→「出哪些歌」勾選：1990–1999、2000–2004、2005–2009、2010–2014、2015–2020、2021–2025。
+
 內建歌單在 `songs.js`，可以直接改。每首的欄位：`yt` 影片代碼、`title`、`artist`、`year`、`start`（從第幾秒開始播）、`lrc`（LRCLIB 的歌詞編號）、`sync`（`ok` 或 `check`）。
 
 ## 常見狀況 / Troubleshooting

@@ -35,7 +35,7 @@
     sosSecs: 30,       // 求救親友: seconds on the countdown
     lifelines: true,   // each team's three lifelines are shown on the big screen
     adShow: true,      // show the picture while YouTube plays an advert, so that it can be skipped
-    eraA: true, eraB: true, eraC: true,
+    era90: true, era00: true, eraA: true, eraB: true, eraC: true, eraD: true,   // 1990–99, 2000–04, 2005–09, 2010–14, 2015–20, 2021–25
   };
   var YT_ERR = {
     2: '影片代碼有誤',
@@ -261,9 +261,12 @@
     }
     function eraOk(s) {
       if (!s.year) return true;
+      if (s.year <= 1999) return S.set.era90;
+      if (s.year <= 2004) return S.set.era00;
       if (s.year <= 2009) return S.set.eraA;
       if (s.year <= 2014) return S.set.eraB;
-      return S.set.eraC;
+      if (s.year <= 2020) return S.set.eraC;
+      return S.set.eraD;
     }
     function eligible(s) { return s.on && !s.bad && eraOk(s) && (!S.set.onlySynced || s.sync === 'ok'); }
     function refreshCounts() { S.total = songs.filter(eligible).length; markDirty(); }
