@@ -14,7 +14,7 @@
   var MUTED = new URLSearchParams(location.search).get('mute') === '1'; // ?mute=1 : silent run-through for testing
   var CHANNEL = 'ktv-guess-v1';
   var LYRICS_API = 'https://lrclib.net';
-  var TEAM_COLORS = ['#2d7bff', '#ff3f87', '#2fd08c', '#ffcb2f', '#a66bff', '#ff8a3d'];
+  var TEAM_COLORS = ['#e0242b', '#fff4d6', '#ffc93c', '#19b3a6', '#5aa9ff', '#c08cff'];   // red, white, then the rest
   var DEFAULT_SET = {
     lead: 0.35,        // seconds the music stops before the line starts
     minLen: 4,         // shortest line that can be asked (characters)
@@ -88,15 +88,30 @@
     }).join('');
   }
 
-  /** 三選一 as three lettered rows; the right one is marked only when asked to. */
+  /** 三選一 as three lettered rows; the right one is marked, in words too, only when asked to. */
   function optsHTML(opts, mark) {
     return opts.list.map(function (o, k) {
-      var cls = mark ? (k === opts.ans ? ' right' : ' wrong') : '';
-      return '<div class="opt' + cls + '"><b>' + 'ABC'.charAt(k) + '</b><span class="tx">' + esc(o) + '</span></div>';
+      var right = mark && k === opts.ans;
+      var cls = mark ? (right ? ' right' : ' wrong') : '';
+      return '<div class="opt' + cls + '"><b>' + 'ABC'.charAt(k) + '</b><span class="tx">' + esc(o) + '</span>' + (right ? '<i class="mk">✔ 正確</i>' : '') + '</div>';
     }).join('');
   }
   /** The three lifelines of 百萬大歌星: key, mark on the big screen, name. */
   var LIFELINES = [['c', '三', '三選一'], ['w', '二', '兩個字'], ['s', '友', '求救親友']];
+
+  /**
+   * Which shortcut a key press means. With a Chinese input method on, the letter keys type
+   * something else (Zhuyin: N types ㄙ) or report "Process", so the physical key decides then.
+   */
+  var CODE_KEYS = { Space: ' ', Enter: 'Enter', NumpadEnter: 'Enter', Escape: 'Escape', ArrowLeft: 'ArrowLeft', ArrowRight: 'ArrowRight', ArrowUp: 'ArrowUp', ArrowDown: 'ArrowDown', BracketLeft: '[', BracketRight: ']' };
+  function shortcutKey(e) {
+    var key = e.key && e.key.length === 1 ? e.key.toLowerCase() : e.key;
+    if (KEYS[key]) return key;
+    var code = e.code || '';
+    if (/^Key[A-Z]$/.test(code)) return code.charAt(3).toLowerCase();
+    if (/^(Digit|Numpad)[0-9]$/.test(code)) return code.charAt(code.length - 1);
+    return CODE_KEYS[code] || key;
+  }
 
   function bindKeys(run) {
     document.addEventListener('keydown', function (e) {
@@ -105,8 +120,7 @@
       var tag = t && t.tagName;
       if (tag === 'INPUT' || tag === 'TEXTAREA' || tag === 'SELECT' || (t && t.isContentEditable)) return;
       if (document.querySelector('dialog[open]')) return;
-      var key = e.key.length === 1 ? e.key.toLowerCase() : e.key;
-      var m = KEYS[key];
+      var m = KEYS[shortcutKey(e)];
       if (!m) return;
       e.preventDefault();
       if (tag === 'BUTTON') t.blur();
@@ -134,7 +148,7 @@
       ps: -1, t: 0, dur: 0, vol: store.get('ktv.vol', 100), err: null, blocked: false,
       lyr: { status: 'idle' }, off: 0, line: -1,
       ch: null, used: [], cap: null, topts: null, sos: null, ad: false,
-      teams: Array.isArray(saved.teams) && saved.teams.length ? saved.teams : [{ name: '藍隊', score: 0 }, { name: '粉隊', score: 0 }],
+      teams: Array.isArray(saved.teams) && saved.teams.length ? saved.teams : [{ name: '紅隊', score: 0 }, { name: '白隊', score: 0 }],
       showScores: saved.showScores !== false,
       played: saved.played || {},
       set: Object.assign({}, DEFAULT_SET, store.get('ktv.set.v1', {})),
@@ -163,6 +177,19 @@
     var convPromise = null;
     var actx = null;
     var prevScores = '';
+
+    var wake = null;
+    /** Keep the display on while the game is up: a long question must not send the TV to sleep. */
+    function keepAwake() {
+      try {
+        if (!navigator.wakeLock || wake) return;
+        navigator.wakeLock.request('screen').then(function (w) {
+          wake = w;
+          w.addEventListener('release', function () { wake = null; });
+        }).catch(function () { /* the browser said no: nothing else to do */ });
+      } catch (e) { /* ignore */ }
+    }
+    document.addEventListener('visibilitychange', function () { if (document.visibilityState === 'visible' && S.started) keepAwake(); });
 
     function markDirty() { dirty = true; }
     function toast(msg, kind) { S.toast = { id: ++toastId, msg: msg, kind: kind || 'info' }; markDirty(); }
@@ -490,7 +517,7 @@
       if (S.lp === 'armed' && S.ch && S.ch.i >= 0 && lines[S.ch.i]) S.ch.stopAt = C.pauseAt(lines[S.ch.i], S.off, S.set.lead);
     }
     var CMD = {
-      start: function () { S.started = true; initAudio(); },
+      start: function () { S.started = true; initAudio(); keepAwake(); },
       toggle: function () {
         if (S.cur < 0 || !ready) return;
         if (S.ps === 1) player.pauseVideo(); else player.playVideo();
@@ -852,7 +879,7 @@
       if ((ph === 'ask' || ph === 'answer') && S.ch) {
         var gaps = S.ch.tokens.filter(function (t) { return t.k !== 'u'; }).length;
         var words = S.ch.tokens.filter(function (t) { return t.k === 'u' && /^[A-Za-z0-9]/.test(t.s || '') && t.s.length > 1; }).length;
-        var cols = S.ch.n * 1.2 + gaps * 0.7 + words * 0.8;
+        var cols = S.ch.n * 1.46 + gaps * 0.7 + words * 0.82;   // lantern pitch in em: see .u in app.css
         dom.subMain.style.setProperty('--fs', 'min(15vh, ' + (86 / Math.max(cols, 4)).toFixed(2) + 'vw)');
         setHTML(dom.subLead, '<b>接下一句！</b>' + (S.set.showPrev && S.ch.prev ? '<span class="prev">' + esc(S.ch.prev) + '</span>' : ''));
         setHTML(dom.subMain, tilesHTML(S.ch.tokens, S.ch.rev));
@@ -891,7 +918,8 @@
       if (ph === 'end') {
         var top = Math.max.apply(null, S.teams.map(function (t) { return t.score; }));
         setHTML(dom.endScores, S.teams.map(function (t, i) {
-          return '<div class="team' + (t.score === top && top > 0 ? ' win' : '') + '" style="--tc:' + TEAM_COLORS[i % TEAM_COLORS.length] + '"><div class="nm">' + esc(t.name) + '</div><div class="pts">' + t.score + '</div></div>';
+          var win = t.score === top && top > 0;
+          return '<div class="team' + (win ? ' win' : '') + '" style="--tc:' + TEAM_COLORS[i % TEAM_COLORS.length] + '">' + (win ? '<div class="crown">第一名</div>' : '') + '<div class="nm">' + esc(t.name) + '</div><div class="pts">' + t.score + '</div></div>';
         }).join(''));
       }
     }
@@ -998,6 +1026,9 @@
       for (var b = 0; b < 28; b++) bars += '<i style="animation-duration:' + (0.55 + ((b * 37) % 11) / 10).toFixed(2) + 's;animation-delay:-' + (((b * 53) % 17) / 10).toFixed(2) + 's"></i>';
       eq.innerHTML = bars;
     }
+    // tested in Chrome only: other engines may refuse sound that a different window asked for
+    var browserNote = $('#browserNote');
+    if (browserNote) browserNote.hidden = /Chrome|Chromium|CriOS|Edg\//.test(navigator.userAgent);
     $('#startBtn').addEventListener('click', function () { exec('start'); });
     $('#openHostBtn').addEventListener('click', openHost);
     $('#barHost').addEventListener('click', openHost);
@@ -1240,7 +1271,7 @@
         var act = actBtn.dataset.act;
         var lineRow = actBtn.closest('.ln'), songRow = actBtn.closest('.sg'), teamRow = actBtn.closest('.tm');
         if (act === 'openStage') window.open(location.pathname, 'ktv-stage');
-        else if (act === 'dlg') { var dlg = document.getElementById(actBtn.dataset.dlg); if (dlg) { syncSettings(); dlg.showModal(); } }
+        else if (act === 'dlg') { var dlg = document.getElementById(actBtn.dataset.dlg); if (dlg) { syncSettings(); dlg.showModal(); dlg.scrollTop = 0; } }   // the browser scrolls to the first button, which is at the end
         else if (act === 'errNext') send('next');
         else if (act === 'ask' && lineRow) send('lyricPick', { i: Number(lineRow.dataset.i) });
         else if (act === 'sync' && lineRow) send('offsetSyncLine', { i: Number(lineRow.dataset.i) });
