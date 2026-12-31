@@ -68,6 +68,12 @@ On a Mac, paste the line above into Terminal: it downloads the game, serves it t
 
 不想記按鍵的話：後台右上角黃色的大按鈕永遠是「下一步」（公布歌名 → 出歌詞題 → 公布答案 → 繼續播放），換歌按紅色的「下一首」，答對的隊伍在右邊「分數」按 +1。後台上方那張黃色便條會寫現在該按什麼，「教學」按鈕裡有完整說明。開著注音輸入法也可以直接按快捷鍵。
 
+**按錯了**：按 `⌫`（delete 鍵）或後台右上角的「↩ 回上一步」，收回剛才那一步，可以連按。`Q` 三選一、`E` 求救親友、`1` `2` `3` 提示，同一個鍵再按一次就收回。按錯「下一首」時馬上按 `⌫`，會回到上一首原本播到的地方。按了「繼續播放」或換歌之後，前一題就不能再退回去。
+
+**歌詞跟音樂對不上**：後台中間亮起來的那一句應該就是正在唱的。只差一兩秒時，歌手一開口唱某一句的瞬間按 `T`，或用 `]`（晚一點）`[`（早一點）微調；差很多時，按歌詞清單裡那一句右邊的「對時」；版本不對時按「換歌詞…」。修一次，這台電腦就會記住這首歌。
+
+Made a mistake? Press Backspace (the delete key on a Mac) or 「↩ 回上一步」 in the host console to take back the last step, repeatedly if needed; `Q`, `E` and `1` `2` `3` are also undone by pressing the same key again. If the lyrics run ahead of or behind the music, press `T` the moment a line starts, nudge with `[` and `]`, or use 「對時」 next to the line; the fix is remembered for that song on that computer.
+
 The lifelines follow the TV show 百萬大歌星: three choices (`Q`), two characters (`W`) and ask-a-friend with a countdown (`E`), one of each per team, used from the team rows in the host console. The yellow button at the top right of the host console always performs the next step of the round.
 
 其他：`空白鍵` 播放／暫停，`←` `→` 倒退／快轉 5 秒，`↑` `↓` 音量，`V` 遮住／顯示影片，`S` 分數，`Esc` 取消出題，`P` 回上一首。

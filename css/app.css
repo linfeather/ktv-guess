@@ -254,6 +254,7 @@ body[data-view="host"] { font-size: 16px; line-height: 1.45; background: linear-
 #hGuide:empty { display: none; }
 .h-now-side { display: flex; flex-direction: column; gap: 8px; align-items: flex-end; }
 #host .btn-gold.big { font-size: 1.22em; padding: .66em 1.3em; min-width: 11em; }
+#host .btn-undo { align-self: stretch; }
 #host .h-now-side .btn-primary.big { min-width: 11em; }
 #hNext { color: var(--mute); font-size: .95em; text-align: right; max-width: 340px; }
 

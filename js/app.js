@@ -46,7 +46,7 @@
     153: 'YouTube 要求從 http://localhost 開啟（不能直接點兩下 index.html）',
   };
   var KEYS = {
-    ' ': ['space'], 'Enter': ['enter'], 'Escape': ['lyricCancel'],
+    ' ': ['space'], 'Enter': ['enter'], 'Escape': ['lyricCancel'], 'Backspace': ['undo'], 'Delete': ['undo'],
     'n': ['next'], 'p': ['prev'], 'r': ['reveal'], 'v': ['peek'],
     '1': ['hint', { k: 'y' }], '2': ['hint', { k: 'a' }], '3': ['hint', { k: 'n' }],
     'l': ['lyricRandom'], 'k': ['lyricNext'], 'h': ['lyricHint'],
@@ -103,7 +103,7 @@
    * Which shortcut a key press means. With a Chinese input method on, the letter keys type
    * something else (Zhuyin: N types ㄙ) or report "Process", so the physical key decides then.
    */
-  var CODE_KEYS = { Space: ' ', Enter: 'Enter', NumpadEnter: 'Enter', Escape: 'Escape', ArrowLeft: 'ArrowLeft', ArrowRight: 'ArrowRight', ArrowUp: 'ArrowUp', ArrowDown: 'ArrowDown', BracketLeft: '[', BracketRight: ']' };
+  var CODE_KEYS = { Space: ' ', Enter: 'Enter', NumpadEnter: 'Enter', Escape: 'Escape', Backspace: 'Backspace', Delete: 'Delete', ArrowLeft: 'ArrowLeft', ArrowRight: 'ArrowRight', ArrowUp: 'ArrowUp', ArrowDown: 'ArrowDown', BracketLeft: '[', BracketRight: ']' };
   function shortcutKey(e) {
     var key = e.key && e.key.length === 1 ? e.key.toLowerCase() : e.key;
     if (KEYS[key]) return key;
@@ -193,6 +193,29 @@
 
     function markDirty() { dirty = true; }
     function toast(msg, kind) { S.toast = { id: ++toastId, msg: msg, kind: kind || 'info' }; markDirty(); }
+
+    // One step back. Before every command the part of the round that a host can change by
+    // mistake is copied; "undo" puts the newest copy back. A new song or music that has
+    // moved on empties the pile, because there is nothing sensible to go back to.
+    var undoStack = [];
+    var undoWipe = false;
+    var UNDO_WHAT = {   // only these commands are steps a host can take back
+      reveal: '公布歌名', hint: '提示', choices: '三選一', lyricRandom: '出歌詞題', lyricNext: '出歌詞題', lyricPick: '出歌詞題', lyricManual: '自己出題',
+      lyricCancel: '取消題目', lyricHint: '提示一個字', lyricHint2: '提示兩個字', sos: '求救親友', lifeline: '求救', lyricReveal: '公布答案', enter: '公布答案',
+      score: '分數', scoresReset: '分數歸零',
+    };
+    function undoWhat(name, a) {
+      if (name === 'hint') return { y: '年份提示', a: '歌手提示', n: '字數提示' }[a.k] || '提示';
+      if (name === 'score') return Number(a.d) > 0 ? '加分' : '扣分';
+      return UNDO_WHAT[name];
+    }
+    /** Scores and tokens only: a name typed later is not something to take back. */
+    function roundSnap() {
+      return JSON.stringify({ rev: S.rev, hints: S.hints, topts: S.topts, toptsOff: S.toptsOff || null, lp: S.lp, ch: S.ch, sos: S.sos,
+        teams: S.teams.map(function (t) { return { score: t.score, ll: t.ll || {} }; }) });
+    }
+    function putTeams(list) { (list || []).forEach(function (t, i) { if (S.teams[i]) { S.teams[i].score = t.score; S.teams[i].ll = t.ll || {}; } }); }
+    function clearUndo() { undoStack = []; S.undo = ''; }
     function saveGame() { store.set('ktv.game.v1', { played: S.played, teams: S.teams, showScores: S.showScores, order: order, hist: hist }); }
     function saveOv() { store.set('ktv.ov.v1', overrides); }
     function ov(yt) { if (!overrides[yt]) overrides[yt] = {}; return overrides[yt]; }
@@ -313,12 +336,14 @@
       S.t = t;
     }
     function startOf(song) { var o = overrides[song.yt] || {}; return o.start != null ? o.start : song.start; }
-    function loadSong(i) {
+    function loadSong(i, at) {
       var song = songs[i];
       if (!song || !ready) return;
+      var from = at != null ? at : startOf(song);
+      clearUndo();
       S.cur = i; S.ended = false; S.rev = false; S.lp = ''; S.peek = null;
       S.hints = { y: false, a: false, n: false };
-      S.topts = null; S.sos = null; S.ad = false; adLast = 0; adRise = 0; loadAt = performance.now();
+      S.topts = null; S.toptsOff = null; S.sos = null; S.ad = false; adLast = 0; adRise = 0; loadAt = performance.now();
       S.err = null; S.blocked = false; S.ch = null; S.used = []; S.cap = null; S.line = -1; S.t = 0; S.dur = 0;
       lines = []; S.linesVer++;
       S.played[song.yt] = 1;
@@ -331,12 +356,12 @@
       clearTimeout(blockTimer);
       clearTimeout(skipTimer);
       if (S.set.autoplay) {
-        player.loadVideoById({ videoId: song.yt, startSeconds: startOf(song) });
+        player.loadVideoById({ videoId: song.yt, startSeconds: from });
         blockTimer = setTimeout(function () {
           if (S.cur === i && S.err == null && S.ps !== 1 && S.ps !== 2 && S.ps !== 3 && !S.ad) { S.blocked = true; markDirty(); }
         }, 4500);
       } else {
-        player.cueVideoById({ videoId: song.yt, startSeconds: startOf(song) });
+        player.cueVideoById({ videoId: song.yt, startSeconds: from });
       }
       saveGame();
       loadLyrics(song, false);
@@ -544,6 +569,7 @@
         if (!requireStart()) return;
         var i = findNext();
         if (i < 0) {
+          undoWipe = true;
           S.ended = true; S.lp = ''; S.ch = null; S.cap = null;
           try { player.pauseVideo(); } catch (e) { /* ignore */ }
           sfx('reveal');
@@ -566,7 +592,7 @@
       peek: function () { if (S.cur >= 0) S.peek = coverOn(); },
       hint: function (a) {
         if (S.cur < 0 || S.rev) return;
-        if (a.k === 'y' || a.k === 'a' || a.k === 'n') S.hints[a.k] = true;
+        if (a.k === 'y' || a.k === 'a' || a.k === 'n') S.hints[a.k] = !S.hints[a.k];   // pressed again: take the hint back
       },
       lyricRandom: function () {
         if (!canAsk()) return;
@@ -624,12 +650,14 @@
       choices: function () {
         var c;
         if (S.lp === 'ask' && S.ch) {
-          if (S.ch.opts) return;
+          if (S.ch.opts) { S.ch.optsOff = S.ch.opts; S.ch.opts = null; return; }                      // pressed again: put them away
+          if (S.ch.optsOff) { S.ch.opts = S.ch.optsOff; S.ch.optsOff = null; sfx('point'); return; }   // the same three as before
           c = S.ch.i >= 0 ? C.pickChoices(lines, S.ch.i) : null;
           if (!c) { toast('這一題沒辦法三選一：這首可用的歌詞太少，或是自己出的題', 'err'); return; }
           S.ch.opts = { list: c.options, ans: c.answer };
         } else if (S.cur >= 0 && !S.rev && !S.lp && !S.ended) {
-          if (S.topts) return;
+          if (S.topts) { S.toptsOff = S.topts; S.topts = null; return; }
+          if (S.toptsOff) { S.topts = S.toptsOff; S.toptsOff = null; sfx('point'); return; }
           c = C.pickTitleChoices(songs, S.cur);
           if (!c) { toast('歌單太少，沒辦法三選一', 'err'); return; }
           S.topts = { list: c.options, ans: c.answer };
@@ -652,7 +680,8 @@
         if (k === 'w' ? !inAsk : (k === 'c' ? !(inAsk || inTitle) : S.cur < 0)) { toast('現在沒有題目，這個求救先留著', 'err'); return; }
         team.ll[k] = true;
         saveGame();
-        if (k === 'c') CMD.choices(); else if (k === 'w') CMD.lyricHint2(); else if (!S.sos) CMD.sos();
+        if (k === 'c') { if (!(inAsk ? S.ch.opts : S.topts)) CMD.choices(); }   // already showing: leave them
+        else if (k === 'w') CMD.lyricHint2(); else if (!S.sos) CMD.sos();
       },
       lyricReveal: function () {
         if (S.lp !== 'ask' || !S.ch) return;
@@ -662,6 +691,7 @@
       },
       lyricContinue: function () {
         if ((S.lp !== 'ask' && S.lp !== 'answer') || !S.ch) return;
+        undoWipe = true;   // the music moves on: this question is over
         var line = S.ch.i >= 0 ? lines[S.ch.i] : null;
         if (S.ch.i >= 0) S.used.push(S.ch.i);
         if (S.ch.text) {
@@ -670,6 +700,30 @@
         }
         S.lp = ''; S.ch = null; S.peek = null;
         if (ready) player.playVideo();
+      },
+      undo: function () {
+        var e = undoStack.pop();
+        if (!e) { toast('沒有可以回上一步的動作', 'err'); return; }
+        var s = JSON.parse(e.s);
+        if (e.song) {   // 下一首 pressed by mistake: back to the song before, where it was
+          var back = indexOfYt(e.song), skipped = curSong();
+          if (back < 0) { toast('回不去上一首了', 'err'); return; }
+          if (skipped) { delete S.played[skipped.yt]; if (hist[hist.length - 1] === skipped.yt) hist.pop(); }
+          loadSong(back, e.t);
+          S.rev = !!s.rev; S.hints = s.hints; S.topts = s.topts; S.toptsOff = s.toptsOff;
+          saveGame();
+          toast('已回到上一首');
+          return;
+        }
+        S.rev = !!s.rev; S.hints = s.hints; S.topts = s.topts; S.toptsOff = s.toptsOff; S.lp = s.lp; S.ch = s.ch; S.peek = null;
+        putTeams(s.teams);
+        S.sos = s.sos && s.sos.end > Date.now() ? s.sos : null;
+        if (S.lp === 'armed' && S.ch) {
+          if (S.ch.i >= 0 && lines[S.ch.i]) S.ch.stopAt = C.pauseAt(lines[S.ch.i], S.off, S.set.lead);   // the timing may have been nudged since
+          if (S.ch.stopAt != null && S.ch.stopAt <= S.t + 0.5) { S.lp = ''; S.ch = null; }                // that line has been sung already
+        }
+        saveGame();
+        toast('已回上一步：收回「' + e.what + '」');
       },
       offsetBy: function (a) { setOffset(S.off + (Number(a.d) || 0)); },
       offsetSet: function (a) { setOffset(Number(a.v) || 0); },
@@ -698,8 +752,8 @@
         saveGame();
       },
       teamName: function (a) { var team = S.teams[Number(a.i)]; if (team) { team.name = String(a.name || '').slice(0, 12) || '隊伍'; saveGame(); } },
-      teamAdd: function () { if (S.teams.length < 6) { S.teams.push({ name: '第 ' + (S.teams.length + 1) + ' 隊', score: 0, ll: {} }); saveGame(); } },
-      teamRemove: function (a) { if (S.teams.length > 1) { S.teams.splice(Number(a.i), 1); saveGame(); } },
+      teamAdd: function () { undoWipe = true; if (S.teams.length < 6) { S.teams.push({ name: '第 ' + (S.teams.length + 1) + ' 隊', score: 0, ll: {} }); saveGame(); } },
+      teamRemove: function (a) { undoWipe = true; if (S.teams.length > 1) { S.teams.splice(Number(a.i), 1); saveGame(); } },
       scoresReset: function () { S.teams.forEach(function (t) { t.score = 0; t.ll = {}; }); saveGame(); },
       scoresToggle: function () { S.showScores = !S.showScores; saveGame(); },
       setting: function (a) {
@@ -763,7 +817,8 @@
         toast('以後這首會從 ' + C.fmtTime(S.t) + ' 開始播');
       },
       gameReset: function () {
-        S.played = {}; hist = []; order = []; S.ended = false; S.cur = -1; S.round = 0;
+        undoWipe = true;
+        S.played = {}; hist = []; order = []; S.ended = false; S.cur = -1; S.round = 0; S.toptsOff = null;
         S.lp = ''; S.ch = null; S.rev = false; S.cap = null; S.err = null; lines = []; S.linesVer++; S.lyr = { status: 'idle' };
         S.teams.forEach(function (t) { t.score = 0; t.ll = {}; });
         S.topts = null; S.sos = null; S.ad = false;
@@ -781,7 +836,21 @@
     function exec(name, args) {
       var fn = CMD[name];
       if (!fn) return;
-      try { fn(args || {}); } catch (e) { toast('出了點問題：' + ((e && e.message) || e), 'err'); if (window.console) console.error(e); }
+      args = args || {};
+      var before = name === 'undo' ? null : roundSnap(), curBefore = S.cur, tBefore = S.t;
+      undoWipe = false;
+      try { fn(args); } catch (e) { toast('出了點問題：' + ((e && e.message) || e), 'err'); if (window.console) console.error(e); }
+      if (before !== null) {
+        if (name === 'next' && curBefore >= 0 && S.cur >= 0 && S.cur !== curBefore) {
+          undoStack = [{ what: '下一首', song: songs[curBefore].yt, t: tBefore, s: before }];
+        } else if (undoWipe || S.cur !== curBefore) {
+          undoStack = [];
+        } else if ((UNDO_WHAT[name] || name === 'space') && roundSnap() !== before) {
+          undoStack.push({ what: undoWhat(name, args) || '剛才那一步', s: before });
+          if (undoStack.length > 40) undoStack.shift();
+        }
+      }
+      S.undo = undoStack.length ? undoStack[undoStack.length - 1].what : '';
       markDirty();
       frame();
     }
@@ -1074,7 +1143,7 @@
 
     var H = { s: null, song: null, next: null, cover: true, phase: 'lobby', songs: [], lines: [], songsVer: -1, linesVer: -1, last: 0, filter: '', seeking: false, toastId: 0, asked: 0, teamsKey: '', overLines: false };
     var d = {};
-    ['hConn', 'hErr', 'hToast', 'hRound', 'hTitle', 'hArtist', 'hYear', 'hBadges', 'hGuide', 'hTopts', 'hNext', 'hMain', 'hPlay', 'hTime', 'hSeek', 'hVol', 'hPeek', 'hLyrStatus', 'hChBox', 'hChState', 'hCh', 'hTeams', 'hOff', 'hLines', 'hSongs', 'hSongCount', 'hFilter', 'hManual', 'hManualForm', 'hScoresToggle', 'songsMsg'].forEach(function (id) { d[id] = document.getElementById(id); });
+    ['hConn', 'hErr', 'hToast', 'hRound', 'hTitle', 'hArtist', 'hYear', 'hBadges', 'hGuide', 'hTopts', 'hNext', 'hMain', 'hUndo', 'hPlay', 'hTime', 'hSeek', 'hVol', 'hPeek', 'hLyrStatus', 'hChBox', 'hChState', 'hCh', 'hTeams', 'hOff', 'hLines', 'hSongs', 'hSongCount', 'hFilter', 'hManual', 'hManualForm', 'hScoresToggle', 'songsMsg'].forEach(function (id) { d[id] = document.getElementById(id); });
 
     function send(name, args) { post({ type: 'cmd', name: name, args: args || {} }); }
     var toastTimer = null;
@@ -1102,11 +1171,11 @@
       if (H.phase === 'end') return '全部播完了。要再玩一輪：設定 → 重新開始這一場。';
       if (s.cur < 0) return '按「下一首」（N）播第一首。';
       if (s.ad) return 'YouTube 廣告中：等它播完，或到大螢幕點影片上的「略過」。';
-      if (H.phase === 'title') return '大家猜歌名。提示：1 年份、2 歌手、3 字數、Q 三選一。猜到了按 R 公布歌名。';
+      if (H.phase === 'title') return '大家猜歌名。提示：1 年份、2 歌手、3 字數、Q 三選一，再按一次就收回。猜到了按 R 公布歌名。';
       if (H.phase === 'revealed') return '歌名已公布。玩接歌詞：按 L 隨機出題，或 K 下一句就出題。不玩就按 N 下一首。';
       if (H.phase === 'armed') return '題目選好了，音樂唱到那一句前會自己停。不要這題按 Esc。';
-      if (H.phase === 'ask') return '等大家接唱。求救：Q 三選一、W 兩個字、E 求救親友。好了按 Enter 公布答案。';
-      if (H.phase === 'answer') return '答對的隊伍按 +1。按空白鍵繼續播放，或 N 下一首。';
+      if (H.phase === 'ask') return '等大家接唱。求救：Q 三選一、W 兩個字、E 求救親友。按錯了按 ⌫ 收回。好了按 Enter 公布答案。';
+      if (H.phase === 'answer') return '答對的隊伍按 +1。按空白鍵繼續播放，或 N 下一首。按錯了按 ⌫ 回上一步。';
       return '';
     }
     /** The one big button: whatever comes next in the round. */
@@ -1147,6 +1216,7 @@
       setText(d.hGuide, guide(s));
       var main = s.ad || s.err != null ? null : MAIN[H.phase];
       d.hMain.hidden = !main;
+      if (d.hUndo) { d.hUndo.disabled = !s.undo; setHTML(d.hUndo, '↩ 回上一步' + (s.undo ? '：' + esc(s.undo) : '') + ' <kbd>⌫</kbd>'); }
       if (main) { setAttr(d.hMain, 'data-cmd', main[0]); setHTML(d.hMain, main[1] + ' <kbd>' + main[2] + '</kbd>'); }
       setHTML(d.hTopts, s.topts && !s.rev ? optsHTML(s.topts, true) : '');
       setText(d.hNext, H.next ? '下一首：' + H.next.title + '／' + H.next.artist : (s.started ? '後面沒有歌了' : ''));
