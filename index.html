@@ -6,8 +6,9 @@
 <title>KTV 猜歌趴</title>
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
-<link href="https://fonts.googleapis.com/css2?family=Noto+Sans+TC:wght@400;500;700;900&family=Unbounded:wght@500;800&display=swap" rel="stylesheet">
-<link href="https://fonts.googleapis.com/css2?family=Huninn&display=swap" rel="stylesheet">
+<link href="https://fonts.googleapis.com/css2?family=Noto+Serif+TC:wght@900&display=swap" rel="stylesheet">
+<link href="https://fonts.googleapis.com/css2?family=Chiron+GoRound+TC:wght@500;800;900&display=swap" rel="stylesheet">
+<link href="https://fonts.googleapis.com/css2?family=Iansui&display=swap" rel="stylesheet">
 <link rel="stylesheet" href="css/app.css">
 </head>
 <body data-view="stage" data-phase="lobby" data-cover="on" data-playing="0">
@@ -78,15 +79,16 @@
     <div class="start-box">
       <h1 class="logo">KTV 猜歌趴</h1>
       <ol class="start-steps">
-        <li>把這個視窗拖到投影的螢幕，按 <kbd>F</kbd> 進入全螢幕。</li>
-        <li>按「開啟主持人後台」，後台視窗留在你自己的螢幕。</li>
-        <li>按「開始」。之後用後台的按鈕或鍵盤控制。</li>
+        <li>先按「開啟主持人後台」。後台是你自己看的，留在電腦螢幕。</li>
+        <li>把這個視窗拖到電視，在這個視窗按 <kbd>F</kbd> 進入全螢幕。</li>
+        <li>在這個視窗按「開始」。之後都在後台用按鈕或鍵盤操作。</li>
       </ol>
       <div class="start-actions">
         <button id="startBtn" class="btn-primary">開始</button>
         <button id="openHostBtn" class="btn-ghost">開啟主持人後台</button>
       </div>
       <p class="start-note" id="startNote"></p>
+      <p id="browserNote" hidden>這個遊戲只在 Google Chrome 測試過。用其他瀏覽器，換歌時可能要到電視上再點一下才有聲音，建議改用 Chrome。</p>
     </div>
   </div>
 
@@ -180,16 +182,6 @@
           <button type="submit">暫停並出題</button>
         </form>
       </section>
-
-      <section class="h-panel">
-        <h2>分數 <button data-cmd="scoresToggle" class="btn-mini" id="hScoresToggle">大螢幕顯示中</button></h2>
-        <div id="hTeams"></div>
-        <p class="h-hint">每隊有三種求救，各一次。點隊伍旁的「三選一／兩個字／求救親友」就用掉並在大螢幕生效；點錯再點一下還回去。</p>
-        <div class="btnrow">
-          <button data-cmd="teamAdd" class="btn-mini">加一隊</button>
-          <button data-act="scoresReset" class="btn-mini">分數與求救歸零</button>
-        </div>
-      </section>
     </div>
 
     <div class="h-col">
@@ -211,6 +203,16 @@
     </div>
 
     <div class="h-col">
+      <section class="h-panel">
+        <h2>分數 <button data-cmd="scoresToggle" class="btn-mini" id="hScoresToggle">大螢幕顯示中</button></h2>
+        <div id="hTeams"></div>
+        <p class="h-hint">每隊有三種求救，各一次。點隊伍旁的「三選一／兩個字／求救親友」就用掉並在大螢幕生效；點錯再點一下還回去。</p>
+        <div class="btnrow">
+          <button data-cmd="teamAdd" class="btn-mini">加一隊</button>
+          <button data-act="scoresReset" class="btn-mini">分數與求救歸零</button>
+        </div>
+      </section>
+
       <section class="h-panel h-songs">
         <h2>歌單 <span id="hSongCount" class="h-note"></span></h2>
         <input id="hFilter" type="search" placeholder="搜尋歌名或歌手" autocomplete="off">
@@ -291,12 +293,25 @@
   <dialog id="helpDlg" class="wide">
     <form method="dialog">
       <h2>教學</h2>
-      <h3>一、接電視</h3>
+      <h3>一、接電視：電腦當主控，電視當延伸螢幕</h3>
+      <h4>MacBook</h4>
       <ol>
-        <li>電腦用 HDMI 接電視，按 <kbd>Win</kbd>+<kbd>P</kbd> 選「延伸」。</li>
-        <li>把「大螢幕」那個視窗拖到電視上，按 <kbd>F</kbd> 全螢幕。這個後台留在電腦螢幕。</li>
-        <li>聲音要從電視出來：點工作列右下角的喇叭，把輸出裝置選成電視。</li>
+        <li>用 HDMI 線接電視。機身上有 HDMI 孔的 MacBook Pro（2021 年以後的 14、16 吋）可以直接插，其他機型用 USB-C 轉 HDMI。</li>
+        <li>打開「系統設定 → 顯示器」，點電視，「做為」選「延伸顯示器」，不要選「鏡像輸出」。</li>
+        <li>聲音：「系統設定 → 聲音 → 輸出」選電視。之後音量用電視遙控器調。</li>
       </ol>
+      <h4>Windows</h4>
+      <ol>
+        <li>用 HDMI 線接電視，按 <kbd>Win</kbd>+<kbd>P</kbd> 選「延伸」。</li>
+        <li>聲音：點工作列右下角的喇叭，把輸出裝置選成電視。</li>
+      </ol>
+      <h4>兩個視窗各放哪裡</h4>
+      <ol>
+        <li>這個後台留在電腦螢幕，你只需要看這個視窗。</li>
+        <li>把「大螢幕」視窗拖到電視，點它一下，按 <kbd>F</kbd> 全螢幕，再按它上面的「開始」。</li>
+        <li>點回這個後台。之後所有按鈕和快捷鍵都在這裡按，電視會跟著動。</li>
+      </ol>
+      <p class="h-hint">大螢幕視窗要一直留在電視上，不要縮小、也不要被別的視窗蓋住，否則音樂停的時間會不準。遊戲開始後它會要求電腦不要讓螢幕休眠，還是建議插著電源。</p>
       <h3>二、一首歌怎麼玩</h3>
       <ol>
         <li><b>下一首</b> <kbd>N</kbd>：音樂從頭播，電視上歌名是 ？？？。大家猜歌名。</li>
@@ -306,12 +321,15 @@
         <li>求救：<kbd>Q</kbd> 三選一、<kbd>W</kbd> 提示兩個字、<kbd>E</kbd> 求救親友（倒數計時）。</li>
         <li><b>公布答案</b> <kbd>Enter</kbd>，答對的隊伍按 +1，再按 <kbd>空白鍵</kbd> 繼續播，或 <kbd>N</kbd> 下一首。</li>
       </ol>
-      <p class="h-hint">最簡單的玩法：一直按右上角那顆黃色大按鈕，它永遠是「下一步」；要換歌就按粉紅色的「下一首」。後台上方那一行字也會告訴你現在該按什麼。</p>
+      <p class="h-hint">最簡單的玩法：一直按右上角那顆黃色大按鈕，它永遠是「下一步」；要換歌就按紅色的「下一首」；答對的隊伍在右邊「分數」按 +1。上方那張黃色便條會告訴你現在該按什麼。</p>
       <h3>三、常見狀況</h3>
       <ul>
         <li><b>播出廣告</b>：電視會自動顯示廣告畫面。等它播完，或把滑鼠移到電視上點「略過」，歌會自己從頭開始。</li>
         <li><b>音樂停的時間不準</b>：聽到右邊歌詞清單某一句開唱的瞬間，按那一句的「對時」（或按 <kbd>T</kbd>）。</li>
         <li><b>這首沒有歌詞</b>：在「自己出題」打一句歌詞或字數，按「暫停並出題」。</li>
+        <li><b>開著注音輸入法</b>：快捷鍵照樣能按，不用切成英文。</li>
+        <li><b>按鍵沒反應</b>：先用滑鼠點一下這個後台的空白處。</li>
+        <li><b>電視把畫面邊緣切掉</b>：用電視遙控器把畫面比例改成「原尺寸」或「Just Scan」。</li>
       </ul>
       <h3>四、所有快捷鍵</h3>
       <p class="h-hint">大螢幕視窗和後台視窗都可以按。</p>

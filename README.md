@@ -6,20 +6,45 @@ A party game: guess the song title from the intro, then sing the next lyric line
 
 ## 線上版 / Online version
 
-用 Chrome 或 Edge 打開 <https://linfeather.github.io/ktv-guess/> 就能玩，不用安裝任何東西。下面的 `start.bat` 是在自己電腦上、從這個資料夾開同一個遊戲的方式。
+用 Google Chrome 打開 <https://linfeather.github.io/ktv-guess/> 就能玩，不用安裝任何東西。缺點是 YouTube 在這個網址比較常在歌曲前插廣告；從自己電腦的資料夾開（見下面）廣告少很多。
 
-Open <https://linfeather.github.io/ktv-guess/> in Chrome or Edge to play; there is nothing to install. `start.bat` below runs the same game from this folder on your own computer.
+Open <https://linfeather.github.io/ktv-guess/> in Google Chrome to play; there is nothing to install. YouTube shows pre-roll adverts more often on this address than when the game runs from a folder on your own computer (below).
+
+## MacBook 接電視 / MacBook with a TV
+
+電腦當主控，電視當延伸螢幕：你看後台，大家看電視。
+
+1. 用 HDMI 線接電視。機身上有 HDMI 孔的 MacBook Pro（2021 年以後的 14、16 吋）可以直接插，其他機型用 USB-C 轉 HDMI。
+2. 「系統設定 → 顯示器」，點電視，「做為」選「延伸顯示器」，不要選「鏡像輸出」。
+3. 「系統設定 → 聲音 → 輸出」選電視。之後音量用電視遙控器調。
+4. 用 Google Chrome 開遊戲。在開始畫面先按「開啟主持人後台」，後台視窗留在 MacBook 螢幕。
+5. 把遊戲視窗（大螢幕）拖到電視，點它一下，按 `F` 全螢幕，再按「開始」。
+6. 點回後台。之後所有按鈕和快捷鍵都在後台按，電視會跟著動。
+
+開場前花三分鐘彩排一次：
+
+- 按 `N`：電視出現「？？？」的招牌，而且**聲音從電視出來**。
+- 按 `R` 再按 `L`：音樂在某一句前停下，電視出現一排紅燈籠和「共幾個字」。
+- 按 `Enter`：燈籠亮起來變成歌詞。按右邊「分數」的 +1，電視上的分數會跳。
+- 後台中間亮起來的那一句，跟正在唱的是不是同一句。不是的話按那一句的「對時」。
+
+Mac as the control desk, TV as an extended display. Connect by HDMI, set the TV to "Extended display" in System Settings → Displays, send sound to the TV in System Settings → Sound → Output, open the game in Google Chrome, open the host console first, then drag the game window to the TV, press `F` there and click 開始. Operate everything from the host console on the MacBook.
 
 ## 在自己電腦上開 / Running it from this folder
 
-1. 在這個資料夾點兩下 `start.bat`（Mac 點 `start.command`）。它會開一個小的本機網頁伺服器，然後自動打開 `http://localhost:8765/`。黑色視窗要留著，關掉就停了。
-2. 把遊戲視窗拖到投影的螢幕（Windows 顯示設定選「延伸」），按 `F` 進全螢幕。
-3. 在開始畫面按「開啟主持人後台」，後台視窗留在自己的螢幕。
-4. 按「開始」，再按 `N` 播第一首。
+**Mac**：打開「終端機」，貼上這一行按 Return。它會把遊戲抓到目前的資料夾、開一個只有這台電腦連得到的小網頁伺服器，然後用 Chrome 打開 `http://localhost:8765/`。
 
-需要電腦裝有 Python 或 Node.js（`start.bat` 用它開伺服器），以及用 Chrome 或 Edge。不能直接點兩下 `index.html`：YouTube 會拒絕播放（錯誤 153）。`start.bat` 點第二次不會重複啟動，只會把遊戲頁面再打開一次；8765 這個埠被別的程式佔用時，會自動改用 8766 之後的埠，網址以黑色視窗顯示的為準。
+```
+git clone https://github.com/linfeather/ktv-guess.git && bash ktv-guess/start.command
+```
 
-Double-click `start.bat` (Windows) or `start.command` (macOS). It starts a small local web server and opens `http://localhost:8765/`; keep its window open. Running `start.bat` a second time just reopens the game, and if another program holds port 8765 it moves to the next free port and prints the address. Drag the game window to the projector screen (display mode "Extend"), press `F` for full screen, click "開啟主持人後台" to open the host console on your own screen, then "開始" and `N` for the first song. Python must be installed, and the browser should be Chrome or Edge. Opening `index.html` directly does not work: YouTube refuses to play (error 153).
+已經有這個資料夾的話（例如解壓縮的 zip），在終端機打 `bash `（後面有一個空白），把 `start.command` 拖進終端機視窗，按 Return。直接點兩下 `start.command` 也可以，但從網路下載的檔案 macOS 可能會擋，所以建議用終端機。
+
+**Windows**：在這個資料夾點兩下 `start.bat`。
+
+兩邊都一樣：終端機（或黑色）視窗要留著，關掉就停了。再執行一次不會重複啟動，只會把遊戲頁面再打開一次；8765 這個埠被別的程式佔用時，會自動改用 8766 之後的埠，網址以視窗裡顯示的為準。電腦要裝有 Python 3 或 Node.js，瀏覽器用 Google Chrome。不能直接點兩下 `index.html`：YouTube 會拒絕播放（錯誤 153）。
+
+On a Mac, paste the line above into Terminal: it downloads the game, serves it to this computer only and opens `http://localhost:8765/` in Chrome. With the folder already on disk, type `bash ` in Terminal, drag `start.command` into the window and press Return. On Windows, double-click `start.bat`. Keep that window open; running it again only reopens the game, and if port 8765 is taken it moves to the next free port and prints the address. Python 3 or Node.js must be installed, and the browser should be Google Chrome. Opening `index.html` directly does not work: YouTube refuses to play (error 153).
 
 只有一個螢幕、畫面是「同步顯示」時，也可以只開遊戲視窗，全程用鍵盤控制；答案不會出現在畫面上。
 
@@ -39,9 +64,9 @@ Double-click `start.bat` (Windows) or `start.command` (macOS). It starts a small
 | 公布答案 | `Enter` | 整句翻開 |
 | 繼續播 | `空白鍵` | 影片回來，那一句顯示在下方 |
 
-玩法參考《百萬大歌星》：每隊有「三選一、兩個字、求救親友」三種求救，各一次。在後台「分數」那一格點隊伍旁的求救，就會用掉、在大螢幕生效，大螢幕分數旁的小圓點會熄掉；點錯再點一下還回去。直接按 `Q` `W` `E` 則不算在任何一隊頭上。
+玩法參考《百萬大歌星》：每隊有「三選一、兩個字、求救親友」三種求救，各一次。在後台「分數」那一格點隊伍旁的求救，就會用掉、在大螢幕生效，大螢幕分數旁的金色代幣會變成空心；點錯再點一下還回去。直接按 `Q` `W` `E` 則不算在任何一隊頭上。
 
-不想記按鍵的話：後台右上角黃色的大按鈕永遠是「下一步」（公布歌名 → 出歌詞題 → 公布答案 → 繼續播放），換歌按粉紅色的「下一首」。後台上方有一行字會寫現在該按什麼，「教學」按鈕裡有完整說明。
+不想記按鍵的話：後台右上角黃色的大按鈕永遠是「下一步」（公布歌名 → 出歌詞題 → 公布答案 → 繼續播放），換歌按紅色的「下一首」，答對的隊伍在右邊「分數」按 +1。後台上方那張黃色便條會寫現在該按什麼，「教學」按鈕裡有完整說明。開著注音輸入法也可以直接按快捷鍵。
 
 The lifelines follow the TV show 百萬大歌星: three choices (`Q`), two characters (`W`) and ask-a-friend with a countdown (`E`), one of each per team, used from the team rows in the host console. The yellow button at the top right of the host console always performs the next step of the round.
 
@@ -49,11 +74,11 @@ The lifelines follow the TV show 百萬大歌星: three choices (`Q`), two chara
 
 ## 歌詞時間不準的時候 / When the music stops at the wrong moment
 
-每首歌在歌單裡有一個點：綠色是歌詞時間已經和這支影片對好，黃色是「需對時」，灰色是當場才查。
+每首歌在歌單裡有一個記號：實心綠點是歌詞時間已經和這支影片對好，半黃是「需對時」，空心是當場才查，紅色方塊是這台電腦播不了。
 
-抽歌時預設先出綠色的歌，綠色出完才輪到黃色，最後是灰色；隨機只在同一種顏色裡洗牌。想要全部混在一起抽，到「設定」取消「歌詞已對好時間的歌先出，其餘排後面」。
+抽歌時預設先出實心綠點的歌，出完才輪到半黃，最後是空心；隨機只在同一種記號裡洗牌。想要全部混在一起抽，到「設定」取消「歌詞已對好時間的歌先出，其餘排後面」。
 
-By default songs with matched lyric timing (green) are drawn first, then the ones to check (yellow), then the rest (grey); shuffling only mixes within a colour. Untick "歌詞已對好時間的歌先出，其餘排後面" in 設定 to draw from everything at once.
+By default songs with matched lyric timing (full green dot) are drawn first, then the ones to check (half yellow), then the rest (ring); shuffling only mixes within a group. Untick "歌詞已對好時間的歌先出，其餘排後面" in 設定 to draw from everything at once.
 
 後台中間的歌詞清單會標出「現在唱到哪一句」。如果亮的那句和實際唱的不一樣：
 
@@ -80,6 +105,11 @@ https://www.youtube.com/watch?v=xxxxxxxxxxx | 歌名 | 歌手 | 2012
 - **大螢幕寫「請在這個視窗點一下」**：瀏覽器擋了自動播放，在那個視窗點一下就好。
 - **這首播不出來**：上傳者關閉了嵌入，或影片被下架。按 `N` 換下一首，或在歌單把它停用。
 - **後台顯示「尚未連到大螢幕」**：兩個視窗要在同一個瀏覽器、同一個網址開（都用線上版，或都用 `localhost:8765`）。
+- **音樂停的時間忽然不準**：大螢幕視窗要一直留在電視上，不要縮小，也不要被別的視窗完全蓋住；瀏覽器會讓看不到的視窗變慢。
+- **用 Safari 或其他瀏覽器**：這個遊戲只在 Google Chrome 測試過。其他瀏覽器換歌時可能要到電視上再點一下才有聲音。
+- **Mac 按 `F` 之後自己的螢幕變黑**：在「系統設定」搜尋「空間」，打開「顯示器有獨立的空間」，登出再登入。
+- **電視把畫面邊緣切掉**：用電視遙控器把畫面比例改成「原尺寸」或「Just Scan」。
+- **螢幕休眠**：遊戲開始後，大螢幕會要求電腦不要讓螢幕休眠。還是建議插著電源。
 
 ## 來源 / Credits
 
