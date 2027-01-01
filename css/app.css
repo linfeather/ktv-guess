@@ -336,6 +336,9 @@ body[data-view="host"] { font-size: 16px; line-height: 1.45; background: linear-
 .ln.tgt { background: #0e3b37; outline: 2px solid var(--teal); }
 .ln button { padding: .15em .55em; font-size: .82em; font-weight: 500; opacity: .4; }
 .ln:hover button, .ln.cur button, .ln button:focus-visible { opacity: 1; }
+/* a song whose lyric times cannot be trusted: each line offers 出這句 (stop here, ask this line) in place of 出題 */
+.h-lines[data-trust="no"] .ln [data-act="ask"], .h-lines:not([data-trust="no"]) .ln [data-act="askNow"] { display: none; }
+.h-lines[data-trust="no"] .ln [data-act="askNow"] { opacity: .8; }
 
 #hFilter { margin-bottom: 8px; }
 .h-songlist { max-height: 68vh; overflow: auto; border-radius: 8px; background: var(--night); }

@@ -73,6 +73,8 @@ On a Mac, paste the line above into Terminal: it downloads the game, serves it t
 
 **歌詞跟音樂對不上**：後台中間亮起來的那一句應該就是正在唱的。只差一兩秒時，歌手一開口唱某一句的瞬間按 `T`，或用 `]`（晚一點）`[`（早一點）微調；差很多時，按歌詞清單裡那一句右邊的「對時」；版本不對時按「換歌詞…」。修一次，這台電腦就會記住這首歌。
 
+MV 比歌詞長很多的歌（後台會寫差幾秒）不會自動停，因為前面多的劇情或前奏會讓每一句都晚：聽到上一句唱完，點歌詞清單裡下一句右邊的「出這句」，音樂馬上停、用那一句出題，這首的時間也順便對好。音樂預設在那一句開唱前 0.6 秒停；歌詞比影片略長時會再早一點，可在「設定」調整。
+
 Made a mistake? Press Backspace (the delete key on a Mac) or 「↩ 回上一步」 in the host console to take back the last step, repeatedly if needed; `Q`, `E` and `1` `2` `3` are also undone by pressing the same key again. If the lyrics run ahead of or behind the music, press `T` the moment a line starts, nudge with `[` and `]`, or use 「對時」 next to the line; the fix is remembered for that song on that computer.
 
 The lifelines follow the TV show 百萬大歌星: three choices (`Q`), two characters (`W`) and ask-a-friend with a countdown (`E`), one of each per team, used from the team rows in the host console. The yellow button at the top right of the host console always performs the next step of the round.

@@ -174,6 +174,41 @@
     return Math.max(0, line.t + (offset || 0) - (lead || 0));
   }
 
+  /**
+   * Seconds within which a lyric record and a video count as the same cut. The list marks a
+   * record as matched by whole seconds, so measured exactly the two can be up to 2 s apart.
+   */
+  var SAME_CUT = 2;
+
+  /**
+   * Seconds to stop earlier than usual because the lyric record is a little longer than the
+   * video. The two are then the same cut with a different margin, and if the margin sits at
+   * the start every line runs late by that much: a late stop lets the answer be sung. Further
+   * apart than SAME_CUT they are not the same cut, and no guess is made.
+   */
+  function extraLead(recDur, videoDur) {
+    if (!(recDur > 0) || !(videoDur > 0)) return 0;
+    var over = recDur - videoDur;
+    return over > 0 && over <= SAME_CUT ? over : 0;
+  }
+
+  /**
+   * What the two lengths say about a lyric record's times on this video, or null when a length
+   * is unknown. `by` is the difference in seconds.
+   *   ok     within SAME_CUT of each other (a stray last line after the end then says nothing)
+   *   past   not the same length, and the record's last line comes well after the video has
+   *          ended: the words of another version
+   *   short  the video is the shorter one: it may lack part of the opening
+   *   long   the video is longer: an opening scene may push every line later by up to `by`
+   */
+  function timingOf(recDur, videoDur, lastLine) {
+    if (!(recDur > 0) || !(videoDur > 0)) return null;
+    var by = Math.round(Math.abs(videoDur - recDur) * 10) / 10;
+    if (Math.abs(videoDur - recDur) <= SAME_CUT) return { kind: 'ok', by: by };
+    if (lastLine != null && lastLine > videoDur + SAME_CUT) return { kind: 'past', by: by };
+    return { kind: videoDur > recDur ? 'long' : 'short', by: by };
+  }
+
   /** Random index that is still hidden in a revealed[] array, or -1. */
   function pickHidden(revealed, rng) {
     var hidden = [];
@@ -571,6 +606,8 @@
     nextTarget: nextTarget,
     pickTarget: pickTarget,
     pauseAt: pauseAt,
+    extraLead: extraLead,
+    timingOf: timingOf,
     pickHidden: pickHidden,
     chooseRecord: chooseRecord,
     makeClock: makeClock,
