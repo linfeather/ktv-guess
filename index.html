@@ -124,6 +124,7 @@ document.write('<link rel="stylesheet" href="css/app.css' + KTV_FRESH + '">');
       <div id="hTitle">還沒開始</div>
       <div class="h-sub"><span id="hArtist"></span><span id="hYear"></span></div>
       <div id="hBadges"></div>
+      <div id="hNowPicks" role="group" aria-label="這一題：一格一個字" hidden></div>
       <div id="hGuide"></div>
     </div>
     <div class="h-pv" id="hPv" data-on="1">
@@ -226,7 +227,7 @@ document.write('<link rel="stylesheet" href="css/app.css' + KTV_FRESH + '">');
       <section class="h-panel">
         <h2>分數 <button data-cmd="scoresToggle" class="btn-mini" id="hScoresToggle">大螢幕顯示中</button></h2>
         <div id="hTeams"></div>
-        <p class="h-hint">每隊有三種求救，各一次。點隊伍旁的「三選一」或「求救親友」就用掉並在大螢幕生效；「兩個字」只記帳，要亮哪兩個字，在「這一題」那一排字上點。點錯再點一下還回去。</p>
+        <p class="h-hint">每隊有三種求救，各一次。點隊伍旁的「三選一」或「求救親友」就用掉並在大螢幕生效；「兩個字」只記帳，要亮哪兩個字，在最上面「這一題」那一排字上點。點錯再點一下還回去。</p>
         <div class="btnrow">
           <button data-cmd="teamAdd" class="btn-mini">加一隊</button>
           <button data-act="scoresReset" class="btn-mini">分數與求救歸零</button>
@@ -371,7 +372,7 @@ document.write('<link rel="stylesheet" href="css/app.css' + KTV_FRESH + '">');
         <li><b>公布歌名</b> <kbd>R</kbd>：電視出現歌名和 MV，音樂繼續。</li>
         <li><b>出歌詞題</b> <kbd>L</kbd>：音樂唱到某一句前自動停，電視出現 ★ 和「共幾個字」。大家接唱。</li>
         <li>求救：<kbd>Q</kbd> 三選一、<kbd>W</kbd> 提示兩個字、<kbd>E</kbd> 求救親友（倒數計時）。三選一的三個選項字數都和答案一樣，只差在同一個地方的兩三個字。</li>
-        <li>想自己決定亮哪幾個字：出題後，後台「這一題」會把那一句排成一格一格，點哪個字，電視就亮哪個字，再點一次收回去。<kbd>W</kbd>、<kbd>H</kbd> 則是隨機亮。</li>
+        <li>想自己決定亮哪幾個字：出題後，後台最上面那張卡片的「這一題」會把那一句排成一格一格：金底的字是電視上已經亮出來的，旁邊寫著已亮幾個字。點哪個字，電視就亮哪個字，再點一次收回去。<kbd>W</kbd>、<kbd>H</kbd> 則是隨機亮。</li>
         <li><b>公布答案</b> <kbd>Enter</kbd>，答對的隊伍按 +1，再按 <kbd>空白鍵</kbd> 繼續播，或 <kbd>N</kbd> 下一首。</li>
       </ol>
       <p class="h-hint">最簡單的玩法：一直按右上角那顆黃色大按鈕，它永遠是「下一步」；要換歌就按紅色的「下一首」；答對的隊伍在右邊「分數」按 +1。上方那張黃色便條會告訴你現在該按什麼。</p>

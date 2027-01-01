@@ -1495,6 +1495,32 @@
     var MAIN = { juke: ['juke', '結束輪播，回到遊戲', 'M'], title: ['reveal', '公布歌名', 'R'], revealed: ['lyricRandom', '出歌詞題', 'L'], armed: ['lyricCancel', '取消這題', 'Esc'], ask: ['lyricReveal', '公布答案', 'Enter'], answer: ['lyricContinue', '繼續播放', '空白鍵'] };
     var PHASE_LABEL = { lobby: '還沒開始', juke: 'MV 輪播中', title: '猜歌名中', revealed: '歌名已公布', armed: '歌詞題準備中', ask: '歌詞題：等大家回答', answer: '歌詞答案已公布', end: '全部播完' };
 
+    /**
+     * The line being asked, in the top card where the host is looking: one tile a character, the ones the TV
+     * already shows filled in, each a button that lights or hides its character. The same tiles also stand in
+     * 這一題 further down, which a laptop-sized window only shows after scrolling.
+     */
+    var nowPicks = $('#hNowPicks');
+    function drawNowPicks(s) {
+      var ch = s.ch, html = '';
+      if (ch && ch.tokens && (s.lp === 'ask' || s.lp === 'answer')) {
+        var units = ch.tokens.filter(function (t) { return t.k === 'u'; });
+        var label = '<span class="np-label">這一題</span>';
+        if (!units.some(function (t) { return t.s; })) {
+          html = label + '<span class="np-count">只給了字數：' + units.length + ' 個字，沒有字可以亮</span>';      // a question typed as a number
+        } else if (s.lp === 'answer') {
+          html = label + '<span class="picks">' + ch.tokens.map(function (t) { return t.k === 'u' ? '<span class="pk on">' + esc(t.s) + '</span>' : '<span class="gap"></span>'; }).join('') + '</span>' +
+            '<span class="np-count">答案已公布</span>';
+        } else {
+          var lit = units.filter(function (t, i) { return ch.rev && ch.rev[i]; }).length;
+          html = label + picksHTML(ch) + '<span class="np-count">已亮 ' + lit + '／' + units.length + ' 個字</span>' +
+            '<span class="np-hint">金底的字電視上已經亮出來。點一下亮，再點一下收回。</span>';
+        }
+      }
+      setHTML(nowPicks, html);
+      nowPicks.hidden = !html;
+    }
+
     function render() {
       var s = H.s;
       if (!s) return;
@@ -1527,6 +1553,7 @@
       if (s.sos) badges += badge('求救親友倒數 ' + s.sos.left + ' 秒', 'live');
       setHTML(d.hBadges, badges);
       setText(d.hGuide, guide(s));
+      drawNowPicks(s);
       var main = s.ad || s.err != null ? null : MAIN[H.phase];
       d.hMain.hidden = !main;
       if (d.hJuke) {
