@@ -377,6 +377,8 @@ dialog code { background: var(--night); padding: .1em .4em; border-radius: 5px; 
 .dlg-actions { display: flex; gap: 8px; justify-content: flex-end; flex-wrap: wrap; margin-top: 12px; }
 dialog.wide { width: min(900px, 94vw); max-height: 92vh; overflow: auto; }
 dialog h3 { margin: 16px 0 6px; font-family: var(--display); font-weight: 900; font-size: 1.1em; color: var(--gold); }
+dialog .about { margin-top: 14px; }
+dialog .about a { color: var(--gold); text-underline-offset: 3px; }
 dialog h4 { margin: 10px 0 4px; font-size: 1em; font-weight: 900; }
 dialog ol, dialog ul { margin: 0; padding-left: 1.5em; display: grid; gap: 4px; }
 dialog p { margin: 6px 0; }
