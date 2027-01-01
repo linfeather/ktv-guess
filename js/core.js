@@ -427,6 +427,28 @@
     return 'https://youtu.be/' + yt + ' | ' + clean(info.title) + ' | ' + clean(info.artist) + ' | ' + (info.year || '');
   }
 
+  // ------------------------------------------------ the end of a game
+  /**
+   * The final table. Teams by score, highest first; teams level on points keep the order they were entered in
+   * and share a place (1, 2, 2, 4). `win` marks the team or teams ahead. Nobody has won while no team has a
+   * point, and a team playing alone has nobody to beat.
+   * Returns { rows: [{ i, name, score, place, win, used }], winners: [names], kind }, where `used` is how many
+   * of its lifelines the team has spent and kind is 'win', 'tie', 'none' (no points yet) or 'solo'.
+   */
+  function standings(teams) {
+    var rows = (teams || []).map(function (t, i) {
+      var ll = (t && t.ll) || {}, score = Number(t && t.score);
+      return { i: i, name: String((t && t.name) || ''), score: isFinite(score) ? score : 0, place: 1, win: false, used: ['c', 'w', 's'].filter(function (k) { return ll[k]; }).length };
+    }).sort(function (a, b) { return b.score - a.score || a.i - b.i; });
+    var scored = rows.some(function (r) { return r.score !== 0; });
+    rows.forEach(function (r) {
+      r.place = 1 + rows.filter(function (x) { return x.score > r.score; }).length;
+      r.win = rows.length > 1 && scored && r.place === 1;
+    });
+    var winners = rows.filter(function (r) { return r.win; }).map(function (r) { return r.name; });
+    return { rows: rows, winners: winners, kind: rows.length <= 1 ? 'solo' : !scored ? 'none' : winners.length > 1 ? 'tie' : 'win' };
+  }
+
   // ------------------------------------------------ an artist's best-known songs
   // Adding an artist: a music catalogue lists the artist's best-known songs, the songs already in the list
   // are set aside, and a YouTube search (with the host's own key) finds a video for each of the others.
@@ -956,6 +978,7 @@
     pickCatalogueTrack: pickCatalogueTrack,
     findTrackInTitle: findTrackInTitle,
     songLine: songLine,
+    standings: standings,
     topSongs: topSongs,
     findInList: findInList,
     pickVideo: pickVideo,

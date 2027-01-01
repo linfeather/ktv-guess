@@ -85,6 +85,18 @@ The lifelines follow the TV show 百萬大歌星: three choices (`Q`), two chara
 
 其他：`空白鍵` 播放／暫停，`←` `→` 倒退／快轉 5 秒，`↑` `↓` 音量，`V` 遮住／顯示影片，`S` 分數，`Esc` 取消出題，`P` 回上一首。
 
+## 玩完了：公布成績 / Ending the game
+
+後台「分數」那一格的右上角，按「結束遊戲，公布成績」。音樂停下來，電視換成成績畫面：
+
+- 最上面寫誰是冠軍；同分就寫「平手」，並列冠軍；還沒有人得分就不會有冠軍。
+- 每一隊照名次排：名次、分數、用了幾次求救。最下面寫這一場唱了幾首。
+- 分數還可以在後台改，電視會跟著變。
+- 按錯了，或還想繼續玩：同一顆按鈕這時寫「回到遊戲」，按下去回到剛才那一首、那一題，音樂接著播；按 `⌫` 也可以。直接按 `N` 則是播下一首。
+- 成績畫面不會清掉分數。要開新的一場：設定 → 重新開始這一場。
+
+The button 結束遊戲，公布成績 in the console's score panel stops the music and puts the results on the TV: the winner (or a tie, with joint winners), every team by place with its score and the lifelines it used, and how many songs were sung. Scores can still be corrected. The same button then reads 回到遊戲 and takes you back to the song and the question you left; `⌫` does the same, and `N` goes on with the next song. When every song in the list has been sung, the same screen comes up by itself.
+
 ## 沒在玩的時候：MV 輪播 / MV rotation, for when no game is on
 
 按 `M`，或後台右上角的「MV 輪播」。電視會一支接一支播完整的 MV，左下角寫著歌名、歌手和年份；一支播完自己接下一支。

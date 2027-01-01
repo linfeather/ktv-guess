@@ -176,12 +176,27 @@ body:not([data-phase="lobby"]) #lobby { display: none; }
 .logo { margin: 0; font-family: var(--display); font-weight: 900; font-size: 15vh; line-height: 1; letter-spacing: .04em; padding: .16em .42em .2em; border: .035em solid #ffe1d9; border-radius: .2em; color: #fff3ec; text-shadow: 0 0 .03em #fff, 0 0 .09em var(--ember), 0 0 .26em var(--red), 0 0 .6em rgba(224, 36, 43, .85); box-shadow: 0 0 .1em var(--ember), 0 0 .36em rgba(224, 36, 43, .75), inset 0 0 .1em var(--ember), inset 0 0 .32em rgba(224, 36, 43, .55); }
 .lobby-line { display: inline-block; margin: 6vh 0 0; padding: .18em 1em .26em; background: var(--pop); color: var(--sign); font-family: var(--hand); font-size: 4.6vh; -webkit-text-stroke: .02em currentColor; transform: rotate(-1.5deg); box-shadow: .3vh .5vh 0 rgba(0, 0, 0, .4); }
 .lobby-sub { font-size: 3vh; color: var(--mute); margin: 4vh 0 0; }
-#endScores { margin-top: 8vh; display: flex; gap: 3vw; flex-wrap: wrap; justify-content: center; }
-#endScores .team { position: relative; min-width: 22vw; overflow: visible; border-radius: 1vh; background: var(--cream); color: var(--ink); box-shadow: 0 0 0 .6vh var(--soot), 0 0 0 .85vh #7c5a1c; }
+/* 成績揭曉：誰獲勝，再來是每一隊的名次和分數。六隊時排兩列，字跟著縮小（--k） */
+#endScreen { --k: 1; --nk: var(--k); }   /* --nk: the team names, which need not shrink as much as the figures */
+#endScreen[data-n="4"] { --k: .8; }
+#endScreen[data-n="5"], #endScreen[data-n="6"] { --k: .56; --nk: .75; padding-top: 5vh; padding-bottom: 4vh; }
+#endScreen[data-n="5"] .logo, #endScreen[data-n="6"] .logo { font-size: 9.5vh; }
+.end-head { display: inline-block; max-width: 88vw; margin: calc(2.6vh + 2.4vh * var(--k)) 0 0; padding: .16em 1em .24em; background: var(--pop); color: var(--sign); font-family: var(--hand); font-size: min(calc(3.4vh + 2.4vh * var(--k)), 4.2vw); line-height: 1.25; -webkit-text-stroke: .02em currentColor; transform: rotate(-1.5deg); box-shadow: .3vh .5vh 0 rgba(0, 0, 0, .4); overflow-wrap: anywhere; }
+.end-head:empty { display: none; }
+#endScores { --cols: 2; margin-top: calc(4.6vh + 3vh * var(--k)); display: grid; grid-template-columns: repeat(var(--cols), minmax(0, 1fr)); gap: 5.4vh 2.4vw; width: min(88vw, calc(var(--cols) * 29vw)); }
+#endScreen[data-n="1"] #endScores { --cols: 1; }
+#endScreen[data-n="3"] #endScores, #endScreen[data-n="5"] #endScores, #endScreen[data-n="6"] #endScores { --cols: 3; }
+#endScreen[data-n="4"] #endScores { --cols: 4; }
+#endScores .team { position: relative; min-width: 0; overflow: visible; border-radius: 1vh; background: var(--cream); color: var(--ink); box-shadow: 0 0 0 .6vh var(--soot), 0 0 0 .85vh #7c5a1c; }
 #endScores .team.win { box-shadow: 0 0 0 .6vh var(--soot), 0 0 0 1.2vh var(--gold), 0 0 9vh rgba(255, 201, 60, .6); }
-#endScores .nm { padding: 1.3vh 2vw 1.5vh; border-radius: 1vh 1vh 0 0; background: var(--soot); color: var(--tc, var(--cream)); font-size: 4.4vh; font-weight: 900; }
-#endScores .pts { padding: 1vh 3vw 2.4vh; font-family: var(--display); font-weight: 900; font-size: 15vh; line-height: 1.1; color: var(--sign); }
-#endScores .crown { position: absolute; left: 50%; top: -4.2vh; transform: translateX(-50%) rotate(-3deg); padding: .1em .8em .18em; background: var(--pop); color: var(--sign); font-family: var(--hand); font-size: 3.6vh; -webkit-text-stroke: .02em currentColor; white-space: nowrap; box-shadow: .25vh .4vh 0 rgba(0, 0, 0, .4); z-index: 1; }
+#endScores .nm { padding: calc(1.5vh + 1.9vh * var(--k)) 1.2vw 1.4vh; border-radius: 1vh 1vh 0 0; background: var(--soot); color: var(--tc, var(--cream)); font-size: min(calc(4.4vh * var(--nk)), calc(2.7vw * var(--nk))); font-weight: 900; line-height: 1.2; overflow-wrap: anywhere; }
+#endScores .pts { padding: calc(1vh * var(--k)) 1vw 0; font-family: var(--display); font-weight: 900; font-size: calc(15vh * var(--k)); line-height: 1.1; color: var(--sign); font-variant-numeric: tabular-nums; }
+#endScores .pts::after { content: "分"; margin-left: .12em; font-family: var(--round); font-size: .24em; font-weight: 900; color: #7a4a3c; }
+#endScores .ll { padding: 0 1vw calc(1.8vh * var(--k) + .4vh); font-size: calc(1.5vh + 1.3vh * var(--k)); font-weight: 700; color: #7a4a3c; }
+#endScores .place { position: absolute; left: 50%; top: 0; transform: translate(-50%, -62%); padding: .12em .9em .16em; border-radius: 99px; background: var(--soot); color: var(--cream); border: .2vh solid #7c5a1c; font-size: calc(1.5vh + 1.5vh * var(--k)); font-weight: 900; white-space: nowrap; z-index: 1; }
+#endScores .place.crown { transform: translate(-50%, -66%) rotate(-3deg); padding: .1em .8em .18em; border: 0; border-radius: 0; background: var(--pop); color: var(--sign); font-family: var(--hand); font-size: calc(1.8vh + 2vh * var(--k)); -webkit-text-stroke: .02em currentColor; box-shadow: .25vh .4vh 0 rgba(0, 0, 0, .4); animation: crown-pop .5s cubic-bezier(.2, 1.5, .4, 1) both; }
+@keyframes crown-pop { from { opacity: 0; transform: translate(-50%, -66%) rotate(-3deg) scale(.3); } to { opacity: 1; transform: translate(-50%, -66%) rotate(-3deg) scale(1); } }
+.end-foot { margin: calc(2vh + 2.4vh * var(--k)) 0 0; font-size: calc(1.6vh + 1.4vh * var(--k)); color: var(--mute); }
 
 #stageMsg { position: absolute; left: 50%; top: 13.5vh; transform: translateX(-50%); max-width: 80vw; padding: 1.3vh 2.6vw 1.5vh; border-radius: .8vh; background: var(--cream); color: var(--ink); box-shadow: 0 0 0 .5vh var(--soot), 0 0 0 .8vh var(--gold); font-size: 3.2vh; font-weight: 900; text-align: center; z-index: 4; }
 #stageMsg:empty { display: none; }
@@ -282,6 +297,11 @@ body[data-view="host"] { font-size: 16px; line-height: 1.45; background: linear-
 .h-panel { padding: 14px 16px; border-radius: 10px; background: var(--wall); border: 1px solid #4a1b20; }
 .h-panel h2 { margin: 0 0 10px; font-family: var(--display); font-size: 1.16em; font-weight: 900; display: flex; align-items: center; gap: 10px; }
 .h-panel h2 button { font-family: var(--round); }
+/* 結束遊戲，公布成績：放在分數那一格的標題列右邊，不用捲就看得到 */
+.h-panel h2.h-scorehead { flex-wrap: wrap; row-gap: 6px; white-space: nowrap; }   /* 欄位窄的時候，按鈕整顆換到下一列，字不折行 */
+#host .h-panel h2 .h-finish { margin-left: auto; border-color: #7c5a1c; color: var(--gold); }
+#host .h-panel h2 .h-finish.on { background: var(--gold); border-color: var(--gold); color: var(--ink); }
+#host .h-panel h2 .h-finish:disabled { color: var(--mute); border-color: var(--rail); opacity: .7; cursor: default; }
 .h-note { font-family: var(--round); font-size: .8em; font-weight: 500; color: var(--mute); }
 .btnrow { display: flex; gap: 8px; flex-wrap: wrap; margin: 8px 0; }
 .h-status { font-size: .93em; color: var(--mute); margin-bottom: 4px; }

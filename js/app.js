@@ -173,6 +173,7 @@
     var saved = store.get('ktv.game.v1', {});
     var S = {
       apiReady: false, apiFail: false, started: false, ended: false,
+      fin: null,         // the host has put the results up: what of the game to put back on 回到遊戲 ({ lp, ch, playing })
       cur: -1, round: 0, total: 0,
       rev: false, lp: '', peek: null, hints: { y: false, a: false, n: false },
       ps: -1, t: 0, dur: 0, vol: store.get('ktv.vol', 100), err: null, blocked: false,
@@ -234,17 +235,18 @@
     var UNDO_WHAT = {   // only these commands are steps a host can take back
       reveal: '公布歌名', hint: '提示', choices: '三選一', lyricRandom: '出歌詞題', lyricNext: '出歌詞題', lyricPick: '出歌詞題', lyricManual: '自己出題',
       lyricCancel: '取消題目', lyricHint: '提示一個字', lyricHint2: '提示兩個字', lyricRevealAt: '選的字', sos: '求救親友', lifeline: '求救', lyricReveal: '公布答案', enter: '公布答案',
-      score: '分數', scoresReset: '分數歸零',
+      score: '分數', scoresReset: '分數歸零', finish: '結束遊戲',
       lyricPickNow: '出這句',
     };
     function undoWhat(name, a) {
       if (name === 'hint') return { y: '年份提示', a: '歌手提示', n: '字數提示' }[a.k] || '提示';
       if (name === 'score') return Number(a.d) > 0 ? '加分' : '扣分';
+      if (name === 'finish') return S.ended ? '結束遊戲' : '回到遊戲';
       return UNDO_WHAT[name];
     }
     /** Scores and tokens only: a name typed later is not something to take back. */
     function roundSnap() {
-      return JSON.stringify({ rev: S.rev, hints: S.hints, topts: S.topts, toptsOff: S.toptsOff || null, lp: S.lp, ch: S.ch, sos: S.sos,
+      return JSON.stringify({ rev: S.rev, hints: S.hints, topts: S.topts, toptsOff: S.toptsOff || null, lp: S.lp, ch: S.ch, sos: S.sos, ended: S.ended, fin: S.fin,
         teams: S.teams.map(function (t) { return { score: t.score, ll: t.ll || {} }; }) });
     }
     function putTeams(list) { (list || []).forEach(function (t, i) { if (S.teams[i]) { S.teams[i].score = t.score; S.teams[i].ll = t.ll || {}; } }); }
@@ -335,6 +337,7 @@
             },
             onStateChange: function (e) {
               S.ps = e.data;
+              if (e.data === 1 && holdAtResults) { holdAtResults = false; if (S.ended) { try { player.pauseVideo(); } catch (err0) { /* ignore */ } } }
               if (e.data === 1) { S.err = null; S.blocked = false; errStreak = 0; clearTimeout(blockTimer); }
               if (e.data === 1 && !MUTED && S.vol > 0) { try { if (player.isMuted()) player.unMute(); } catch (err) { /* ignore */ } }   // the console's small screen is muted: should a browser pass that on to this player, the song is still heard
               if (e.data !== -1) S.ad = false;   // the advert is over: cover the song again at once
@@ -385,7 +388,7 @@
       var from = at != null ? at : startOf(song);
       clearUndo();
       S.rp = null;
-      S.cur = i; S.ended = false; S.rev = juke; S.lp = ''; S.peek = null;
+      S.cur = i; S.ended = false; S.fin = null; holdAtResults = false; S.rev = juke; S.lp = ''; S.peek = null;
       S.hints = { y: false, a: false, n: false };
       S.topts = null; S.toptsOff = null; S.sos = null; S.ad = false; adLast = 0; adRise = 0; loadAt = performance.now();
       S.err = null; S.blocked = false; S.ch = null; S.used = []; S.cap = null; S.line = -1; S.t = 0; S.dur = 0;
@@ -706,6 +709,13 @@
       if (jump) seek(Math.max(0, S.ch.stopAt - 7));
       if (S.ps !== 1) player.playVideo();
     }
+    /** A question put back (by ⌫, or with the game after the results) that waits for a line: is that line still ahead? */
+    var holdAtResults = false;   // the results are up and the player was not at rest when they went up: it is stopped the moment it plays
+    function armedStill() {
+      if (S.lp !== 'armed' || !S.ch) return;
+      if (S.ch.i >= 0 && lines[S.ch.i]) S.ch.stopAt = C.pauseAt(lines[S.ch.i], S.off, leadNow());   // the timing may have been nudged since
+      if (S.ch.stopAt != null && S.ch.stopAt <= S.t + 0.5) { S.lp = ''; S.ch = null; }                // that line has been sung already
+    }
     function enterAsk() {
       S.lp = 'ask'; S.peek = null;
       // Where the music was held, by the clock that stopped it: 再聽一次 plays up to this moment again.
@@ -739,6 +749,7 @@
       start: function () { S.started = true; initAudio(); keepAwake(); },
       toggle: function () {
         if (S.cur < 0 || !ready) return;
+        holdAtResults = false;   // the host decides now
         if (S.ps === 1) player.pauseVideo(); else player.playVideo();
       },
       space: function () {
@@ -984,10 +995,11 @@
           if (!e.timing.own) { delete ov(e.timing.yt).off; saveOv(); judgeTiming(); }
         }
         S.sos = s.sos && s.sos.end > Date.now() ? s.sos : null;
-        if (S.lp === 'armed' && S.ch) {
-          if (S.ch.i >= 0 && lines[S.ch.i]) S.ch.stopAt = C.pauseAt(lines[S.ch.i], S.off, leadNow());   // the timing may have been nudged since
-          if (S.ch.stopAt != null && S.ch.stopAt <= S.t + 0.5) { S.lp = ''; S.ch = null; }                // that line has been sung already
-        }
+        armedStill();
+        var wasEnded = S.ended, finWas = S.fin;
+        S.ended = !!s.ended; S.fin = s.fin || null;
+        if (wasEnded && !S.ended) { holdAtResults = false; if (finWas && finWas.playing && ready) { try { player.playVideo(); } catch (e2) { /* ignore */ } } }   // the results are taken back: the music that was playing plays on
+        else if (!wasEnded && S.ended) { holdAtResults = S.ps !== 2 && S.ps !== 0; try { if (ready) player.pauseVideo(); } catch (e3) { /* ignore */ } }                         // back on the results
         saveGame();
         toast('已回上一步：收回「' + e.what + '」');
       },
@@ -1101,13 +1113,35 @@
       gameReset: function () {
         undoWipe = true;
         S.juke = null; jukeBack = null; jukeHist = []; jukeQueue = [];
-        S.played = {}; hist = []; order = []; S.ended = false; S.cur = -1; S.round = 0; S.toptsOff = null;
+        S.played = {}; hist = []; order = []; S.ended = false; S.fin = null; S.cur = -1; S.round = 0; S.toptsOff = null;
         S.lp = ''; S.ch = null; S.rev = false; S.cap = null; S.err = null; lines = []; S.linesVer++; S.lyr = { status: 'idle' };
         S.teams.forEach(function (t) { t.score = 0; t.ll = {}; });
         S.topts = null; S.sos = null; S.ad = false;
         try { if (ready) player.stopVideo(); } catch (e) { /* ignore */ }
         saveGame(); refreshCounts();
         toast('已重新開始：分數歸零，所有歌都可以再出一次');
+      },
+      /**
+       * 結束遊戲，公布成績: the results go up on the TV and the music stops. The game underneath is kept, so
+       * that the same button (now 回到遊戲), ⌫ or 下一首 carries on with it; the scores stay as they are.
+       */
+      finish: function () {
+        if (!S.started) { toast('請先在大螢幕視窗按「開始」', 'err'); return; }
+        if (S.juke) { toast('MV 輪播中：先按 M 結束輪播，再公布成績', 'err'); return; }
+        if (S.ended) {
+          var f = S.fin;
+          if (!f) return;   // every song has been sung: there is no game to go back to
+          S.ended = false; S.fin = null; S.lp = f.lp; S.ch = f.ch;
+          holdAtResults = false;
+          armedStill();
+          if (f.playing && ready) { try { player.playVideo(); } catch (e) { /* ignore */ } }
+          return;
+        }
+        S.fin = { lp: S.lp, ch: S.ch, playing: S.ps === 1 || S.ps === 3 || (S.ps === -1 && S.cur >= 0) };   // 3: fetching more of the video; -1: an advert before the song
+        S.ended = true; S.lp = ''; S.ch = null; S.cap = null; S.sos = null; S.rp = null; S.peek = null;
+        holdAtResults = S.ps !== 2 && S.ps !== 0;   // a player that cannot be stopped this instant (still fetching, or in an advert) is stopped when it plays
+        try { if (ready) player.pauseVideo(); } catch (e) { /* ignore */ }
+        sfx('reveal');
       },
       fullscreen: function () {
         try {
@@ -1193,7 +1227,7 @@
       return !S.rev;
     }
     var dom = {};
-    ['startOverlay', 'roundNo', 'modeLabel', 'scores', 'cTitle', 'cArtist', 'cYear', 'subLead', 'subMain', 'subCount', 'subCountN', 'subCountNote', 'subOpts', 'sos', 'sosLeft', 'stageMsg', 'lobbySub', 'endScreen', 'endScores', 'nyeChip', 'nyeBanner', 'startNote'].forEach(function (id) { dom[id] = document.getElementById(id); });
+    ['startOverlay', 'roundNo', 'modeLabel', 'scores', 'cTitle', 'cArtist', 'cYear', 'subLead', 'subMain', 'subCount', 'subCountN', 'subCountNote', 'subOpts', 'sos', 'sosLeft', 'stageMsg', 'lobbySub', 'endScreen', 'endTitle', 'endHead', 'endScores', 'endFoot', 'nyeChip', 'nyeBanner', 'startNote'].forEach(function (id) { dom[id] = document.getElementById(id); });
 
     function teamsHTML() {
       return S.teams.map(function (t, i) {
@@ -1279,11 +1313,19 @@
 
       dom.endScreen.hidden = ph !== 'end';
       if (ph === 'end') {
-        var top = Math.max.apply(null, S.teams.map(function (t) { return t.score; }));
-        setHTML(dom.endScores, S.teams.map(function (t, i) {
-          var win = t.score === top && top > 0;
-          return '<div class="team' + (win ? ' win' : '') + '" style="--tc:' + TEAM_COLORS[i % TEAM_COLORS.length] + '">' + (win ? '<div class="crown">第一名</div>' : '') + '<div class="nm">' + esc(t.name) + '</div><div class="pts">' + t.score + '</div></div>';
+        // the results: who won, then every team by place
+        var st = C.standings(S.teams), ranked = st.kind === 'win' || st.kind === 'tie';
+        setText(dom.endHead, st.kind === 'win' ? '冠軍：' + st.winners[0] : st.kind === 'tie' ? '平手！' + st.winners.join('、') + ' 並列冠軍'
+          : st.kind === 'none' ? '這一場還沒有人得分' : st.rows.length ? st.rows[0].name + ' 拿到 ' + st.rows[0].score + ' 分' : '');
+        setAttr(dom.endScreen, 'data-n', String(st.rows.length));
+        setHTML(dom.endScores, st.rows.map(function (r) {
+          var label = r.win ? (st.kind === 'tie' ? '並列冠軍' : '冠軍') : ranked ? '第 ' + r.place + ' 名' : '';
+          return '<div class="team' + (r.win ? ' win' : '') + '" style="--tc:' + TEAM_COLORS[r.i % TEAM_COLORS.length] + '">' +
+            (label ? '<div class="place' + (r.win ? ' crown' : '') + '">' + label + '</div>' : '') +
+            '<div class="nm">' + esc(r.name) + '</div><div class="pts">' + r.score + '</div>' +
+            '<div class="ll">' + (r.used ? '用了 ' + r.used + ' 次求救' : '沒用求救') + '</div></div>';
         }).join(''));
+        setText(dom.endFoot, (S.fin ? '' : '全部唱完了。') + (S.round > 0 ? '這一場唱了 ' + S.round + ' 首歌' : '這一場還沒開始唱'));
       }
     }
 
@@ -1457,7 +1499,7 @@
 
     var H = { s: null, song: null, next: null, cover: true, phase: 'lobby', songs: [], lines: [], songsVer: -1, linesVer: -1, last: 0, filter: '', seeking: false, toastId: 0, asked: 0, teamsKey: '', overLines: false };
     var d = {};
-    ['hConn', 'hErr', 'hToast', 'hRound', 'hTitle', 'hArtist', 'hYear', 'hBadges', 'hGuide', 'hTopts', 'hNext', 'hMain', 'hUndo', 'hJuke', 'hPlay', 'hTime', 'hSeek', 'hVol', 'hPeek', 'hLyrStatus', 'hChBox', 'hChState', 'hCh', 'hTeams', 'hOff', 'hLines', 'hSongs', 'hSongCount', 'hFilter', 'hManual', 'hManualForm', 'hScoresToggle', 'songsMsg'].forEach(function (id) { d[id] = document.getElementById(id); });
+    ['hConn', 'hErr', 'hToast', 'hRound', 'hTitle', 'hArtist', 'hYear', 'hBadges', 'hGuide', 'hTopts', 'hNext', 'hMain', 'hUndo', 'hJuke', 'hPlay', 'hTime', 'hSeek', 'hVol', 'hPeek', 'hLyrStatus', 'hChBox', 'hChState', 'hCh', 'hTeams', 'hFinish', 'hOff', 'hLines', 'hSongs', 'hSongCount', 'hFilter', 'hManual', 'hManualForm', 'hScoresToggle', 'songsMsg'].forEach(function (id) { d[id] = document.getElementById(id); });
 
     function send(name, args) { post({ type: 'cmd', name: name, args: args || {} }); }
     var toastTimer = null;
@@ -1485,7 +1527,8 @@
     /** One line telling the host what to press next. */
     function guide(s) {
       if (!s.started) return '先到大螢幕視窗按「開始」。';
-      if (H.phase === 'end') return '全部播完了。要再玩一輪：設定 → 重新開始這一場。';
+      if (H.phase === 'end' && s.fin) return '電視正在公布成績。分數還可以在右邊改，電視會跟著變。要繼續玩：按「回到遊戲」回到剛才那裡，或按 N 下一首。按錯了按 ⌫。要開新的一場：設定 → 重新開始這一場。';
+      if (H.phase === 'end') return '全部播完了，電視正在公布成績。要再玩一輪：設定 → 重新開始這一場。';
       if (s.cur < 0) return s.round > 0 ? '按「下一首」（N）繼續玩。還不玩的話，按 M 讓電視輪播 MV。' : '按「下一首」（N）播第一首。還沒要開始的話，按 M 讓電視先輪播 MV。';
       if (s.ad) return 'YouTube 廣告中：等它播完，或到大螢幕點影片上的「略過」。';
       if (H.phase === 'juke') return 'MV 輪播中：電視一支接一支播完整 MV。N 下一支，P 上一支，空白鍵暫停；點右邊歌單裡的歌，就改播那一支。要回到遊戲按 M。';
@@ -1549,11 +1592,11 @@
       if (s.toast && s.toast.id !== H.toastId) { H.toastId = s.toast.id; showToast(s.toast.msg); }
 
       // now playing
-      setText(d.hRound, H.phase === 'juke' ? 'MV 輪播中（不算在遊戲裡）' : (song && H.phase !== 'end' ? '第 ' + s.round + ' 首／共 ' + s.total + ' 首' : (H.phase === 'end' ? '全部播完了' : '共 ' + s.total + ' 首')));
+      setText(d.hRound, H.phase === 'juke' ? 'MV 輪播中（不算在遊戲裡）' : (song && H.phase !== 'end' ? '第 ' + s.round + ' 首／共 ' + s.total + ' 首' : (H.phase === 'end' ? (s.fin ? '這一場唱了 ' + s.round + ' 首' : '全部播完了') : '共 ' + s.total + ' 首')));
       setText(d.hTitle, song ? song.title : '還沒開始');
       setText(d.hArtist, song ? song.artist : '按「下一首」開始第一首');
       setText(d.hYear, song && song.year ? String(song.year) : '');
-      var badges = badge(PHASE_LABEL[H.phase] || H.phase, H.phase === 'ask' || H.phase === 'armed' || H.phase === 'juke' ? 'live' : '');
+      var badges = badge(H.phase === 'end' && s.fin ? '成績公布中' : PHASE_LABEL[H.phase] || H.phase, H.phase === 'ask' || H.phase === 'armed' || H.phase === 'juke' ? 'live' : '');
       if (song) {
         var hs = s.hints || {};
         var given = [hs.y ? '年份' : '', hs.a ? '歌手' : '', hs.n ? '字數' : ''].filter(Boolean);
@@ -1566,14 +1609,19 @@
       setHTML(d.hBadges, badges);
       drawNowPicks(s);
       setText(d.hGuide, guide(s));
-      var main = s.ad || s.err != null ? null : MAIN[H.phase];
+      var main = H.phase === 'end' ? (s.fin ? ['finish', '回到遊戲', ''] : null) : s.ad || s.err != null ? null : MAIN[H.phase];
       d.hMain.hidden = !main;
       if (d.hJuke) {
         setHTML(d.hJuke, (s.juke ? '結束 MV 輪播' : (s.jukeAsk ? '再按一次，開始 MV 輪播' : 'MV 輪播')) + ' <kbd>M</kbd>');
         d.hJuke.classList.toggle('on', !!s.juke);
       }
       if (d.hUndo) { d.hUndo.disabled = !s.undo; setHTML(d.hUndo, '↩ 回上一步' + (s.undo ? '：' + esc(s.undo) : '') + ' <kbd>⌫</kbd>'); }
-      if (main) { setAttr(d.hMain, 'data-cmd', main[0]); setHTML(d.hMain, main[1] + ' <kbd>' + main[2] + '</kbd>'); }
+      if (main) { setAttr(d.hMain, 'data-cmd', main[0]); setHTML(d.hMain, main[1] + (main[2] ? ' <kbd>' + main[2] + '</kbd>' : '')); }
+      if (d.hFinish) {   // one button both ways: the results up, and back to the game
+        setText(d.hFinish, H.phase !== 'end' ? '結束遊戲，公布成績' : s.fin ? '回到遊戲' : '成績已公布');
+        d.hFinish.disabled = H.phase === 'end' && !s.fin;
+        d.hFinish.classList.toggle('on', H.phase === 'end' && !!s.fin);
+      }
       setHTML(d.hTopts, s.topts && !s.rev ? optsHTML(s.topts, true) : '');
       setText(d.hNext, H.next ? '下一首：' + H.next.title + '／' + H.next.artist : (s.started ? '後面沒有歌了' : ''));
 
@@ -1696,7 +1744,7 @@
     var PV = { on: store.get('ktv.host.pv', true) !== false, api: false, player: null, ready: false, seen: true, yt: '', bad: false, moved: 0, kicked: 0 };
     var pv = { box: $('#hPv'), screen: $('#hPvScreen'), say: $('#hPvSay'), sw: $('#hPvOn') };
     function pvSay() {
-      var s = H.s, text = '還沒有歌在播', live = false;
+      var s = H.s, text = s && s.started && s.ended ? '電視上是成績畫面' : '還沒有歌在播', live = false;
       if (s && s.started && H.song && !s.ended) {
         if (PV.bad) text = '小螢幕播不了這支影片';
         else if (H.cover) text = '電視上蓋住，觀眾看不到';
