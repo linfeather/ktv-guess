@@ -500,7 +500,11 @@
    * places count most, then runs of two words, then words shared anywhere.
    */
   function likeness(a, b) {
-    var x = unitsOf(a), y = unitsOf(b);
+    return alike(unitsOf(a), unitsOf(b));
+  }
+
+  /** likeness() for two lists of units already lower-cased: 三選一 compares hundreds of them for one question. */
+  function alike(x, y) {
     if (!x.length || !y.length) return 0;
     var longer = Math.max(x.length, y.length), inPlace = 0, k;
     for (k = 0; k < Math.min(x.length, y.length); k++) { if (x[k] === y[k]) inPlace++; }
@@ -513,40 +517,268 @@
   }
 
   /**
-   * 三選一 for a lyric question: the real line and the two other sung lines of the same song
-   * that are hardest to tell from it: of the answer's length when the song has any (the
-   * lanterns give the length away), and among those the ones worded most like it.
-   * Never offered: repeats of the answer, the line just sung, and a line that follows the
-   * same words elsewhere in the song, since after hearing them both would be right.
-   * Returns { options: [3 texts], answer: index }, or null when the song has too few
-   * different lines.
+   * Where each countable unit of a text stands: { s: the unit, a, b: its place in the string,
+   * cjk: a CJK character rather than a Latin word }. These are the units of tokenize(), which
+   * drops the spaces and punctuation between them; to change a word or two of a line and hand
+   * the rest back exactly as it was written, the places are needed as well. The two must go on
+   * following the same rules: a unit test holds them to it.
+   */
+  function unitSpans(text) {
+    var str = String(text || ''), chars = Array.from(str), spans = [], i = 0, at = 0;
+    while (i < chars.length) {
+      var ch = chars[i], from = at;
+      if (RE_CJK.test(ch)) {
+        at += ch.length; i++;
+        spans.push({ s: ch, a: from, b: at, cjk: true });
+      } else if (RE_WORD.test(ch)) {
+        var word = ch;
+        i++;
+        while (i < chars.length) {
+          if (RE_WORD.test(chars[i])) { word += chars[i]; i++; }
+          else if (RE_JOIN.test(chars[i]) && i + 1 < chars.length && RE_WORD.test(chars[i + 1])) { word += chars[i] + chars[i + 1]; i += 2; }
+          else break;
+        }
+        at = from + word.length;
+        spans.push({ s: word, a: from, b: at, cjk: false });
+      } else {
+        at += ch.length; i++;
+      }
+    }
+    return spans;
+  }
+
+  var segmenterMaker = null, segmenterMade = null;
+  /**
+   * The browser's word segmenter for Chinese, or null where it has none (Firefox before 125, old Safari).
+   * Looked for on every call rather than once: it costs nothing, and the unit tests take it away and
+   * put their own in its place.
+   */
+  function wordSegmenter() {
+    var maker = (typeof Intl === 'object' && Intl && Intl.Segmenter) || null;
+    if (maker !== segmenterMaker) {
+      segmenterMaker = maker;
+      segmenterMade = null;
+      if (maker) { try { segmenterMade = new maker('zh', { granularity: 'word' }); } catch (e) { segmenterMade = null; } }
+    }
+    return segmenterMade;
+  }
+
+  /**
+   * Where the words of a line part, for its units from unitSpans(): marks[p] is true when units
+   * p − 1 and p belong to different words, and at both ends of the line. Null where the browser
+   * cannot tell words apart.
+   */
+  function wordMarks(text, spans) {
+    var segmenter = wordSegmenter();
+    if (!segmenter) return null;
+    var ends = [], marks = [true], e = 0, p;
+    try { Array.from(segmenter.segment(text)).forEach(function (part) { ends.push(part.index + part.segment.length); }); }
+    catch (err) { return null; }
+    for (p = 1; p < spans.length; p++) {
+      // the first piece to end at or after unit p − 1: when it ends before unit p begins, the two are in different words
+      while (e < ends.length && ends[e] < spans[p - 1].b) e++;
+      marks.push(e >= ends.length || ends[e] <= spans[p].a);
+    }
+    if (spans.length) marks.push(true);
+    return marks;
+  }
+
+  // How alike the rest of a line must be to the rest of the answer for the two to count as running
+  // alongside each other (「我們一起走過冬天」 and 「他們也一起走過夏天」 do; sharing a 「的」 does not).
+  var ALONGSIDE = 1 / 3;
+
+  /**
+   * 三選一 for a lyric question: the real line, and two copies of it in which one stretch of two
+   * or three units (Chinese characters, English words) is changed: the same stretch in both.
+   * The lanterns on screen show how many units the answer has, so all three must have that many,
+   * or an option could be ruled out by counting; and were the two copies changed in different
+   * places, the answer could be read off as the words that two of the three agree on.
+   *
+   * The stretch is the end of the line for choice: its last word or words where the browser can
+   * tell words apart, its last two units where it cannot. Failing that the start of the line,
+   * then a word inside it. What goes in is sung elsewhere in the same song: whole words wherever
+   * the browser can tell (half a word reads as a slip), taken by this order:
+   *   1. what stands in the same place of a line that otherwise runs alongside the answer;
+   *   2. the ending of another line (its beginning, for a stretch at the start);
+   *   3. any other words of another line.
+   * Within 2 and 3 come first the words that follow the same word there as they will here (after
+   * a 「的」, what came after a 「的」), then those that keep a unit of the words they replace
+   * (「昨天」 for 「明天」), then those built like them (one word for one word), then those from
+   * the line more like the answer, then from the nearer line.
+   * Chinese is filled with Chinese and English with English (a Chinese ending on an English line
+   * would give the answer away at a glance), an English word takes the letter case of its new
+   * place, the two fillings come from two different lines while the song has two to offer, and
+   * everything around the stretch, spaces and punctuation included, stays the answer's own.
+   *
+   * Never offered: a copy that is sung after the same words elsewhere in the song, since after
+   * hearing them both would be right; a copy that says words of the answer twice; a filling that
+   * is one sound over and over (「啦啦」) where the answer has words; two fillings whose shared
+   * characters would point at the answer (see evenHanded below); and, while the song has endings
+   * of its own to give, the line just sung.
+   * Returns { options: [3 texts], answer: index }, or null when the song has fewer than two other
+   * lines or cannot fill any stretch twice.
    */
   function pickChoices(lines, idx, rng) {
     var target = lines[idx];
     if (!target) return null;
+    var text = String(target.text || ''), spans = unitSpans(text), n = spans.length;
+    // a line of one unit has nothing that could stay; and should the two scanners ever disagree, no question beats a miscounted one
+    if (n < 2 || n !== countUnits(text)) return null;
+    var marks = wordMarks(text, spans);
+    var low = function (unit) { return unit.s.toLowerCase(); };
+    var own = spans.map(low);
+    var answerKey = plainKey(text);
     var lyricBefore = function (i) { for (var k = i - 1; k >= 0; k--) { if (lines[k].kind === 'lyric') return k; } return -1; };
     var prev = lyricBefore(idx);
     var lead = prev >= 0 ? plainKey(lines[prev].text) : '';
-    var answerKey = plainKey(target.text);
-    var byKey = {}, pool = [];
+    var twins = Object.create(null), seen = Object.create(null), sources = [];   // no inherited names: a line may be any word at all
     lines.forEach(function (l, i) {
       if (i === idx || l.kind !== 'lyric') return;
       var key = plainKey(l.text);
-      if (!key || key === answerKey) return;
-      var item = byKey[key];
-      if (!item) {
-        item = byKey[key] = { text: l.text, at: i, d: Math.abs((l.n || 0) - (target.n || 0)), like: likeness(l.text, target.text), sung: key === lead, twin: false };
-        pool.push(item);
-      }
+      if (!key) return;
       var before = lyricBefore(i);
-      if (lead && before >= 0 && plainKey(lines[before].text) === lead) item.twin = true;
+      if (lead && before >= 0 && plainKey(lines[before].text) === lead) twins[key] = true;
+      if (key === answerKey || seen[key]) return;   // a repeat, of the answer or of a line already in, has nothing new to give
+      seen[key] = true;
+      var str = String(l.text), units = unitSpans(str);
+      sources.push({ u: units, low: units.map(low), marks: wordMarks(str, units), at: i });
     });
-    var usable = pool.filter(function (p) { return !p.sung && !p.twin; });
-    if (usable.length < 2) usable = pool.filter(function (p) { return !p.sung; });   // better a line that could also follow than no question
-    if (usable.length < 2) usable = pool;                                             // a very short song: better the line just sung
-    if (usable.length < 2) return null;
-    usable.sort(function (a, b) { return a.d - b.d || b.like - a.like || a.at - b.at; });
-    return mixIn(target.text, [usable[0].text, usable[1].text], rng);
+    if (sources.length < 2) return null;
+    var same = function (list) { return list.every(function (s) { return s === list[0]; }); };
+
+    /** Whether these units stand somewhere in the answer, in this order. */
+    function inAnswer(said) {
+      for (var i = 0; i + said.length <= n; i++) {
+        var j = 0;
+        while (j < said.length && own[i + j] === said[j]) j++;
+        if (j === said.length) return true;
+      }
+      return false;
+    }
+
+    /**
+     * A borrowed English word in the letter case of its new place: a capital that was only there because
+     * the word opened its own line, or the want of one at the start of this line, would give the seam away.
+     */
+    function cased(word, replaced, opensHere, openedThere) {
+      var capital = function (w) { return w.charAt(0) !== w.charAt(0).toLowerCase(); };
+      var loud = function (w) { return w.length > 1 && w === w.toUpperCase() && w !== w.toLowerCase(); };
+      if (loud(replaced) && !loud(word)) return word.toUpperCase();
+      if (opensHere) return capital(replaced) && !capital(word) ? word.charAt(0).toUpperCase() + word.slice(1) : word;
+      // 「I」 and 「I'm」 keep their capital anywhere, and so does a word in capitals throughout
+      if (openedThere && capital(word) && !capital(replaced) && word !== word.toUpperCase() && !/^I['’]/.test(word)) return word.charAt(0).toLowerCase() + word.slice(1);
+      return word;
+    }
+
+    /** The stretches that may be changed, best first: { p: first unit, k: how many }. */
+    function stretches() {
+      var list = [], had = {};
+      var add = function (p, k) { if (!had[p + '+' + k]) { had[p + '+' + k] = true; list.push({ p: p, k: k }); } };
+      var sizes = n > 3 ? [2, 3] : [n - 1];   // two or three units, yet never the whole of a short line
+      var wordAt = function (at) { return !!marks && marks[at]; };
+      var ends = sizes.filter(function (k) { return wordAt(n - k); });
+      (ends.length ? ends : sizes.slice(0, 1)).forEach(function (k) { add(n - k, k); });
+      var starts = sizes.filter(function (k) { return wordAt(k); });
+      (starts.length ? starts : sizes.slice(0, 1)).forEach(function (k) { add(0, k); });
+      for (var p = n - 3; p >= 1; p--) {
+        for (var k = 2; k <= 3 && p + k < n; k++) {
+          var whole = marks ? marks[p] && marks[p + k] : k === 2;
+          for (var j = 1; marks && j < k; j++) { if (marks[p + j]) whole = false; }
+          if (whole) add(p, k);
+        }
+      }
+      return list;
+    }
+
+    /** Every copy of the answer this stretch can be changed into, best first. */
+    function copies(stretch) {
+      var p = stretch.p, k = stretch.k, atEnd = p + k === n, atStart = p === 0;
+      var head = text.slice(0, spans[p].a), tail = text.slice(spans[p + k - 1].b);
+      var rest = own.slice(0, p).concat(own.slice(p + k)), mine = own.slice(p, p + k), mineKey = plainKey(mine.join(' '));
+      var found = [];
+      sources.forEach(function (src) {
+        var u = src.u, m = u.length, place = atEnd ? m - k : p;   // the same place in this line: counted from the end for an ending
+        for (var q = 0; q + k <= m; q++) {
+          var j, fits = true;
+          for (j = 0; j < k; j++) { if (u[q + j].cjk !== spans[p + j].cjk) fits = false; }
+          if (!fits) continue;
+          if (src.marks && !(src.marks[q] && src.marks[q + k])) continue;   // half a word is no filling, however alike the line
+          var said = src.low.slice(q, q + k), key = plainKey(said.join(' '));
+          if (key === mineKey || inAnswer(said)) continue;   // the answer's own words, there or elsewhere in the line
+          if (k > 1 && same(said) && !same(mine)) continue;    // 「啦啦」 where the answer has words: nobody would take it for the line
+          // the unit before the stretch over again, or the one after it: a stutter at the seam
+          if ((p > 0 && said[0] === own[p - 1]) || (p + k < n && said[k - 1] === own[p + k])) continue;
+          var copy = head;
+          for (j = 0; j < k; j++) {
+            copy += (j ? text.slice(spans[p + j - 1].b, spans[p + j].a) : '') + (u[q + j].cjk ? u[q + j].s : cased(u[q + j].s, spans[p + j].s, p + j === 0, q + j === 0));
+          }
+          copy += tail;
+          if (countUnits(copy) !== n) continue;   // a hyphen left before the stretch, say, would join the new word to the one before it
+          var copyKey = plainKey(copy);
+          if (twins[copyKey]) continue;
+          var like = alike(rest, src.low.slice(0, q).concat(src.low.slice(q + k)));
+          var order = q === place && like >= ALONGSIDE ? 0 : (atEnd && q + k === m) || (atStart && q === 0) ? 1 : 2;
+          // neighbours it shares with the stretch; units it keeps in their place; how far its build is from that of the words it replaces
+          var beside = 0, kept = 0, odd = 0;
+          if (order > 0) {
+            if (p > 0 && q > 0 && src.low[q - 1] === own[p - 1]) beside++;
+            if (p + k < n && q + k < m && src.low[q + k] === own[p + k]) beside++;
+            for (j = 0; j < k; j++) { if (said[j] === mine[j]) kept++; }
+            for (j = 1; j < k; j++) {
+              if (marks && src.marks && marks[p + j] !== src.marks[q + j]) odd++;
+              if ((spans[p + j - 1].b < spans[p + j].a) !== (u[q + j - 1].b < u[q + j].a)) odd++;
+            }
+          }
+          // everyone has just heard it: as an option it only beats words picked out of the middle of a line
+          if (lead && copyKey === lead) order = 1.5;
+          found.push({ copy: copy, said: said, key: key, order: order, beside: beside, kept: kept, odd: odd, like: like, far: Math.abs(src.at - idx), at: src.at, q: q });
+        }
+      });
+      return found.sort(function (x, y) {
+        return x.order - y.order || y.beside - x.beside || y.kept - x.kept || x.odd - y.odd || y.like - x.like || x.far - y.far || x.at - y.at || x.q - y.q;
+      });
+    }
+
+    /**
+     * Whether two fillings can stand side by side without what they share pointing at the answer.
+     * If one kept a unit of the answer where the other changed it and the other did the same somewhere
+     * else, the answer would be the only option agreeing with both of the others; and if the two agreed
+     * where the answer differs, it would be the odd one out.
+     */
+    function evenHanded(mine, x, y) {
+      var onlyX = false, onlyY = false;
+      for (var j = 0; j < mine.length; j++) {
+        var keepsX = x[j] === mine[j], keepsY = y[j] === mine[j];
+        if (!keepsX && !keepsY && x[j] === y[j]) return false;
+        if (keepsX && !keepsY) onlyX = true;
+        if (keepsY && !keepsX) onlyY = true;
+      }
+      return !(onlyX && onlyY);
+    }
+
+    /** The best two of a stretch's copies that can be offered together, from two lines unless one line may give both. */
+    function pairOf(found, stretch, oneLine) {
+      var mine = own.slice(stretch.p, stretch.p + stretch.k);
+      for (var first = 0; first < found.length; first++) {
+        for (var second = first + 1; second < found.length; second++) {
+          var x = found[first], y = found[second];
+          if (y.key !== x.key && (oneLine || y.at !== x.at) && evenHanded(mine, x.said, y.said)) return [x.copy, y.copy];
+        }
+      }
+      return null;
+    }
+
+    // every stretch is tried with two lines to borrow from before any is tried with one: a line of English
+    // in a Chinese song may have only one other to turn to, and that is still better than no question
+    var list = stretches(), made = [];
+    for (var pass = 0; pass < 2; pass++) {
+      for (var s = 0; s < list.length; s++) {
+        made[s] = made[s] || copies(list[s]);
+        var pair = pairOf(made[s], list[s], pass === 1);
+        if (pair) return mixIn(text, pair, rng);
+      }
+    }
+    return null;
   }
 
   /**
@@ -554,6 +786,9 @@
    * hardest to tell from it. A title scores for being by the same artist, for having the
    * answer's length, for sharing its characters, for coming from nearby years and for being
    * in the same script; a little chance keeps the same song from always drawing the same pair.
+   * When the list has two other titles of the answer's length, both wrong ones are taken from
+   * those, whatever the rest score: a title must not be ruled out by counting its characters.
+   * Titles are never made up, so a list without two such titles falls back on the scores alone.
    * Returns { options: [3 titles], answer: index }, or null when the list is too small.
    */
   function pickTitleChoices(songs, idx, rng) {
@@ -574,10 +809,12 @@
         + 1.5 * Math.max(0, 1 - years / 8)
         + (latin(s.title) === script ? 1 : 0);
       var item = byKey[key];
-      if (!item) { item = byKey[key] = { title: s.title, score: score }; pool.push(item); }
+      if (!item) { item = byKey[key] = { title: s.title, score: score, n: unitsOf(s.title).length }; pool.push(item); }
       else if (score > item.score) item.score = score;   // the same title by two artists: judged by the closer one
     });
     if (pool.length < 2) return null;
+    var sameLength = pool.filter(function (p) { return p.n === len; });
+    if (sameLength.length >= 2) pool = sameLength;
     pool.forEach(function (p) { p.score += 0.4 * rng(); });
     pool.sort(function (a, b) { return b.score - a.score; });
     return mixIn(target.title, [pool[0].title, pool[1].title], rng);
@@ -622,6 +859,7 @@
     shuffle: shuffle,
     playOrder: playOrder,
     jukeOrder: jukeOrder,
+    unitSpans: unitSpans,
     pickChoices: pickChoices,
     pickTitleChoices: pickTitleChoices,
     likeness: likeness,
