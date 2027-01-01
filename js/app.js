@@ -87,6 +87,17 @@
         : '<span class="u hid' + (word ? ' word' : '') + '"></span>';
     }).join('');
   }
+  /** The console's copy of the line, one button per countable unit: the host clicks the ones the big screen should show. */
+  function picksHTML(ch) {
+    var u = -1;
+    return '<span class="picks">' + ch.tokens.map(function (tok) {
+      if (tok.k !== 'u') return '<span class="gap"></span>';
+      u++;
+      var on = !!(ch.rev && ch.rev[u]);
+      return '<button type="button" class="pk' + (on ? ' on' : '') + '" data-cmd="lyricRevealAt" data-arg=\'{"i":' + u + '}\' data-i="' + u + '" aria-pressed="' + on + '"' +
+        ' title="' + (on ? '電視上已經亮出來，點一下收回去' : '點一下，電視亮出這個字') + '">' + esc(tok.s) + '</button>';
+    }).join('') + '</span>';
+  }
 
   /** 三選一 as three lettered rows; the right one is marked, in words too, only when asked to. */
   function optsHTML(opts, mark) {
@@ -202,7 +213,7 @@
     var undoWipe = false;
     var UNDO_WHAT = {   // only these commands are steps a host can take back
       reveal: '公布歌名', hint: '提示', choices: '三選一', lyricRandom: '出歌詞題', lyricNext: '出歌詞題', lyricPick: '出歌詞題', lyricManual: '自己出題',
-      lyricCancel: '取消題目', lyricHint: '提示一個字', lyricHint2: '提示兩個字', sos: '求救親友', lifeline: '求救', lyricReveal: '公布答案', enter: '公布答案',
+      lyricCancel: '取消題目', lyricHint: '提示一個字', lyricHint2: '提示兩個字', lyricRevealAt: '選的字', sos: '求救親友', lifeline: '求救', lyricReveal: '公布答案', enter: '公布答案',
       score: '分數', scoresReset: '分數歸零',
     };
     function undoWhat(name, a) {
@@ -790,6 +801,15 @@
         CMD.lyricHint(); CMD.lyricHint();
         sfx('point');
       },
+      /** The host chooses a character in the console: it shows on the big screen, or hides again if it was showing. */
+      lyricRevealAt: function (a) {
+        if (S.lp !== 'ask' || !S.ch) return;
+        var i = Number(a.i);
+        var units = S.ch.tokens.filter(function (t) { return t.k === 'u'; });
+        if (i !== Math.floor(i) || i < 0 || i >= units.length || !units[i].s) return;   // a question given only as a number has nothing to show
+        S.ch.rev[i] = !S.ch.rev[i];
+        if (S.ch.rev[i]) sfx('point');
+      },
       choices: function () {
         var c;
         if (S.lp === 'ask' && S.ch) {
@@ -825,7 +845,8 @@
         team.ll[k] = true;
         saveGame();
         if (k === 'c') { if (!(inAsk ? S.ch.opts : S.topts)) CMD.choices(); }   // already showing: leave them
-        else if (k === 'w') CMD.lyricHint2(); else if (!S.sos) CMD.sos();
+        else if (k === 'w') toast('已記在「' + team.name + '」：在「這一題」點要亮的兩個字，想隨機就按 W');   // which two is the host's call
+        else if (!S.sos) CMD.sos();
       },
       lyricReveal: function () {
         if (S.lp !== 'ask' || !S.ch) return;
@@ -1416,7 +1437,10 @@
         else if (s.lp === 'ask') state = '音樂已停，大螢幕顯示 ' + ch.n + ' 顆星';
         else if (s.lp === 'answer') state = '答案已公布，按空白鍵繼續播';
         setText(d.hChState, state);
-        setHTML(d.hCh, (ch.text ? esc(ch.text) + '<small>' + ch.n + ' 個字</small>' : '（只給字數：' + ch.n + ' 個字）') + (ch.opts ? '<div class="opts">' + optsHTML(ch.opts, true) + '</div>' : ''));
+        var line = !ch.text ? '（只給字數：' + ch.n + ' 個字）'
+          : s.lp === 'ask' ? picksHTML(ch) + '<small class="pk-note">共 ' + ch.n + ' 個字。點哪個字，電視就亮哪個字；再點一次收回去。</small>'
+          : esc(ch.text) + '<small>' + ch.n + ' 個字</small>';
+        setHTML(d.hCh, line + (ch.opts ? '<div class="opts">' + optsHTML(ch.opts, true) + '</div>' : ''));
       }
       setText(d.hOff, (s.off > 0 ? '+' : '') + Number(s.off || 0).toFixed(2));
 
