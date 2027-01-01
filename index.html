@@ -9,7 +9,11 @@
 <link href="https://fonts.googleapis.com/css2?family=Noto+Serif+TC:wght@900&display=swap" rel="stylesheet">
 <link href="https://fonts.googleapis.com/css2?family=Chiron+GoRound+TC:wght@500;800;900&display=swap" rel="stylesheet">
 <link href="https://fonts.googleapis.com/css2?family=Iansui&display=swap" rel="stylesheet">
-<link rel="stylesheet" href="css/app.css?v=10">
+<script>
+// The page's own files are asked for under a new address on every load, so a plain reload after an update is the new build.
+var KTV_FRESH = '?t=' + Date.now();
+document.write('<link rel="stylesheet" href="css/app.css' + KTV_FRESH + '">');
+</script>
 </head>
 <body data-view="stage" data-phase="lobby" data-cover="on" data-playing="0">
 <script>document.body.dataset.view = new URLSearchParams(location.search).get('view') === 'host' ? 'host' : 'stage';</script>
@@ -400,8 +404,8 @@
   </dialog>
 </main>
 
-<script src="js/core.js?v=10"></script>
-<script src="songs.js?v=10"></script>
-<script src="js/app.js?v=10"></script>
+<script>
+['js/core.js', 'songs.js', 'js/app.js'].forEach(function (file) { document.write('<script src="' + file + KTV_FRESH + '"><\/script>'); });
+</script>
 </body>
 </html>
