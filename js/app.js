@@ -16,7 +16,8 @@
   var LYRICS_API = 'https://lrclib.net';
   var TEAM_COLORS = ['#e0242b', '#fff4d6', '#ffc93c', '#19b3a6', '#5aa9ff', '#c08cff'];   // red, white, then the rest
   var DEFAULT_SET = {
-    lead: 0.35,        // seconds the music stops before the line starts
+    lead: 0.6,         // seconds the music stops before the line starts
+    leadSet: false,    // true once the host has chosen a lead of their own
     minLen: 4,         // shortest line that can be asked (characters)
     maxLen: 14,        // longest line that can be asked
     minAhead: 4,       // a random question is at least this far ahead (seconds)
@@ -71,6 +72,23 @@
     set: function (key, value) { try { localStorage.setItem(key, JSON.stringify(value)); return true; } catch (e) { return false; } },
     del: function (key) { try { localStorage.removeItem(key); } catch (e) { /* ignore */ } },
   };
+  /**
+   * Saved settings over the defaults. Every install saved 0.35 as its stop lead while that was the
+   * default; unless the host chose it, such a value follows the default, which is now longer.
+   */
+  function loadSet() {
+    var saved = store.get('ktv.set.v1', {});
+    if (saved.lead === 0.35 && !saved.leadSet) delete saved.lead;
+    return Object.assign({}, DEFAULT_SET, saved);
+  }
+  /** Why a song is not asked by the clock, in the host's words. `l` is the lyric state the big screen keeps. */
+  function whyNot(l) {
+    var secs = Math.round((l.tim && l.tim.by) || 0);
+    return l.why === 'past' ? '這份歌詞比影片還長，應該是別的版本'
+      : l.why === 'long' ? '這支 MV 比歌詞長 ' + secs + ' 秒，前面多的那段會讓每一句都晚'
+      : l.why === 'short' ? '這支影片比歌詞短 ' + secs + ' 秒，可能少了一段前奏，每一句都會提早'
+      : '這首的歌詞時間還沒對過';
+  }
   var chan = null;
   try { chan = new BroadcastChannel(CHANNEL); } catch (e) { chan = null; }
   function post(msg) { if (chan) { try { chan.postMessage(msg); } catch (e) { /* ignore */ } } }
@@ -152,7 +170,7 @@
       teams: Array.isArray(saved.teams) && saved.teams.length ? saved.teams : [{ name: '紅隊', score: 0 }, { name: '白隊', score: 0 }],
       showScores: saved.showScores !== false,
       played: saved.played || {},
-      set: Object.assign({}, DEFAULT_SET, store.get('ktv.set.v1', {})),
+      set: loadSet(),
       songsVer: 0, linesVer: 0, toast: null,
     };
     S.teams.forEach(function (t) { if (!t.ll) t.ll = {}; });
@@ -204,6 +222,7 @@
       reveal: '公布歌名', hint: '提示', choices: '三選一', lyricRandom: '出歌詞題', lyricNext: '出歌詞題', lyricPick: '出歌詞題', lyricManual: '自己出題',
       lyricCancel: '取消題目', lyricHint: '提示一個字', lyricHint2: '提示兩個字', sos: '求救親友', lifeline: '求救', lyricReveal: '公布答案', enter: '公布答案',
       score: '分數', scoresReset: '分數歸零',
+      lyricPickNow: '出這句',
     };
     function undoWhat(name, a) {
       if (name === 'hint') return { y: '年份提示', a: '歌手提示', n: '字數提示' }[a.k] || '提示';
@@ -594,7 +613,9 @@
           status: lines.length ? 'ok' : 'none', id: res.id || null, synced: synced, n: lines.length,
           ask: lines.filter(function (l) { return l.ok; }).length,
           recDur: res.dur || null, delta: res.dur && S.dur > 0 ? Math.abs(res.dur - S.dur) : null, src: res.src || 'lrclib',
+          last: lines.reduce(function (m, l) { return l.kind === 'lyric' && l.t != null && l.t > m ? l.t : m; }, 0) || null,
         };
+        judgeTiming();
         markDirty();
       });
     }
@@ -635,12 +656,43 @@
       }
       return true;
     }
+    /** Seconds before a line at which the music stops: the host's lead, and more when the record's times may run late. */
+    function leadNow() { return S.set.lead + C.extraLead(S.lyr && S.lyr.recDur, S.dur); }
+    /**
+     * Whether the lyric times can be trusted to stop the music by the clock, and if not, why:
+     *   past   the record's last line comes after the video has ended: another version
+     *   long   the video is longer than the record: an opening scene may push every line later
+     *   short  the video is shorter: it may lack part of the opening, and every line comes earlier
+     *   mark   the lengths agree, but the list says this record's times were never confirmed
+     * A song with a timing of its own, set by the host on this computer or given in the list, is trusted.
+     */
+    function judgeTiming() {
+      var l = S.lyr;
+      if (!l || l.status !== 'ok') return;
+      var song = curSong(), o = song ? overrides[song.yt] : null;
+      l.tim = l.synced ? C.timingOf(l.recDur, S.dur, l.last) : null;
+      l.own = !!((o && o.off != null) || (song && song.off));
+      l.why = l.own || !l.synced ? '' : l.tim && l.tim.kind !== 'ok' ? l.tim.kind : song && song.sync === 'check' ? 'mark' : '';
+      l.byClock = !l.why;
+    }
+    function byClock() {
+      judgeTiming();
+      if (S.lyr.byClock !== false) return true;
+      if (S.lyr.why === 'past') { toast(whyNot(S.lyr) + '。按「換歌詞…」換一份，或用「自己出題」', 'err'); return false; }
+      // the host wanted a question about now: hold the music here, so that choosing the line is not a race
+      try { player.pauseVideo(); } catch (e) { /* ignore */ }
+      toast('音樂先停在這裡。' + whyNot(S.lyr) + '：在右邊點下一句要唱的那一句「出這句」', 'err');
+      return false;
+    }
+    function challengeFor(idx, stopAt) {
+      var line = lines[idx], prev = '';
+      for (var k = idx - 1; k >= 0; k--) { if (lines[k].kind === 'lyric') { prev = lines[k].text; break; } }
+      return makeChallenge(line.text, { i: idx, t: line.t, prev: prev, stopAt: stopAt });
+    }
     function arm(idx, jump) {
       var line = lines[idx];
       if (!line) return;
-      var prev = '';
-      for (var k = idx - 1; k >= 0; k--) { if (lines[k].kind === 'lyric') { prev = lines[k].text; break; } }
-      S.ch = makeChallenge(line.text, { i: idx, t: line.t, prev: prev, stopAt: C.pauseAt(line, S.off, S.set.lead) });
+      S.ch = challengeFor(idx, C.pauseAt(line, S.off, leadNow()));
       S.lp = 'armed'; S.peek = null; S.cap = null;
       if (jump) seek(Math.max(0, S.ch.stopAt - 7));
       if (S.ps !== 1) player.playVideo();
@@ -662,7 +714,8 @@
       S.off = Math.round(clamp(v, -600, 600) * 100) / 100;
       var song = curSong();
       if (song) { ov(song.yt).off = S.off; saveOv(); }
-      if (S.lp === 'armed' && S.ch && S.ch.i >= 0 && lines[S.ch.i]) S.ch.stopAt = C.pauseAt(lines[S.ch.i], S.off, S.set.lead);
+      if (S.lp === 'armed' && S.ch && S.ch.i >= 0 && lines[S.ch.i]) S.ch.stopAt = C.pauseAt(lines[S.ch.i], S.off, leadNow());
+      judgeTiming();
     }
     var CMD = {
       start: function () { S.started = true; initAudio(); keepAwake(); },
@@ -738,23 +791,39 @@
         if (a.k === 'y' || a.k === 'a' || a.k === 'n') S.hints[a.k] = !S.hints[a.k];   // pressed again: take the hint back
       },
       lyricRandom: function () {
-        if (!canAsk()) return;
+        if (!canAsk() || !byClock()) return;
         var idx = C.pickTarget(lines, S.t - S.off, { minAhead: S.set.minAhead, maxAhead: S.set.maxAhead, exclude: new Set(S.used) });
         if (idx < 0) { toast('後面沒有可以出題的歌詞了，可以在歌詞清單點某一句的「出題」', 'err'); return; }
         arm(idx, false);
       },
       lyricNext: function () {
-        if (!canAsk()) return;
-        var idx = C.nextTarget(lines, S.t - S.off, { minAhead: Math.max(1, S.set.lead + 0.6), exclude: new Set(S.used) });
+        if (!canAsk() || !byClock()) return;
+        var idx = C.nextTarget(lines, S.t - S.off, { minAhead: Math.max(1, leadNow() + 0.6), exclude: new Set(S.used) });
         if (idx < 0) { toast('後面沒有可以出題的歌詞了', 'err'); return; }
         arm(idx, false);
       },
       lyricPick: function (a) {
-        if (!canAsk()) return;
+        if (!canAsk() || !byClock()) return;
         var line = lines[Number(a.i)];
         if (!line || line.t == null) return;
-        var ahead = C.pauseAt(line, S.off, S.set.lead) - S.t;
+        var ahead = C.pauseAt(line, S.off, leadNow()) - S.t;
         arm(line.i, !(ahead >= 1 && ahead <= 10));
+      },
+      /**
+       * 出這句, for a song whose lyric times cannot be trusted: the host presses it when the line
+       * before has been sung. The music stops here and this line is asked; and since a stop for
+       * this line belongs exactly here, the moment also gives the song its timing.
+       */
+      lyricPickNow: function (a) {
+        if (!canAsk()) return;
+        var line = lines[Number(a.i)];
+        if (!line || line.kind !== 'lyric' || line.t == null) return;
+        try { player.pauseVideo(); } catch (e) { /* ignore */ }
+        setOffset(S.t - line.t + leadNow());
+        S.ch = challengeFor(line.i, S.t);
+        S.peek = null; S.cap = null;
+        enterAsk();
+        toast('這首的歌詞時間已經用這一句對好');
       },
       lyricManual: function (a) {
         if (S.cur < 0 || !ready || jukeSaysNo()) return;
@@ -861,9 +930,13 @@
         }
         S.rev = !!s.rev; S.hints = s.hints; S.topts = s.topts; S.toptsOff = s.toptsOff; S.lp = s.lp; S.ch = s.ch; S.peek = null;
         putTeams(s.teams);
+        if (e.timing && curSong() && curSong().yt === e.timing.yt) {   // 出這句 also set the song's timing: that goes back too
+          setOffset(e.timing.off);
+          if (!e.timing.own) { delete ov(e.timing.yt).off; saveOv(); judgeTiming(); }
+        }
         S.sos = s.sos && s.sos.end > Date.now() ? s.sos : null;
         if (S.lp === 'armed' && S.ch) {
-          if (S.ch.i >= 0 && lines[S.ch.i]) S.ch.stopAt = C.pauseAt(lines[S.ch.i], S.off, S.set.lead);   // the timing may have been nudged since
+          if (S.ch.i >= 0 && lines[S.ch.i]) S.ch.stopAt = C.pauseAt(lines[S.ch.i], S.off, leadNow());   // the timing may have been nudged since
           if (S.ch.stopAt != null && S.ch.stopAt <= S.t + 0.5) { S.lp = ''; S.ch = null; }                // that line has been sung already
         }
         saveGame();
@@ -903,6 +976,7 @@
       setting: function (a) {
         if (!(a.k in DEFAULT_SET)) return;
         S.set[a.k] = typeof DEFAULT_SET[a.k] === 'number' ? Number(a.v) : !!a.v;
+        if (a.k === 'lead') S.set.leadSet = true;
         store.set('ktv.set.v1', S.set);
         if (a.k === 'minLen' || a.k === 'maxLen') {
           lines.forEach(function (l) { l.ok = l.kind === 'lyric' && l.t != null && l.n >= S.set.minLen && l.n <= S.set.maxLen; });
@@ -998,6 +1072,8 @@
       if (!fn) return;
       args = args || {};
       var before = name === 'undo' ? null : roundSnap(), curBefore = S.cur, tBefore = S.t;
+      var songBefore = curSong(), ovBefore = songBefore && overrides[songBefore.yt];
+      var timing = name === 'lyricPickNow' && songBefore ? { yt: songBefore.yt, off: S.off, own: !!(ovBefore && ovBefore.off != null) } : null;
       undoWipe = false;
       if (name !== 'juke') { jukeAsked = 0; S.jukeAsk = false; }   // an M that was a slip is forgotten
       try { fn(args); } catch (e) { toast('出了點問題：' + ((e && e.message) || e), 'err'); if (window.console) console.error(e); }
@@ -1007,7 +1083,7 @@
         } else if (undoWipe || S.cur !== curBefore) {
           undoStack = [];
         } else if ((UNDO_WHAT[name] || name === 'space') && roundSnap() !== before) {
-          undoStack.push({ what: undoWhat(name, args) || '剛才那一步', s: before });
+          undoStack.push({ what: undoWhat(name, args) || '剛才那一步', s: before, timing: timing });
           if (undoStack.length > 40) undoStack.shift();
         }
       }
@@ -1204,6 +1280,7 @@
         if (d > 0 && Math.abs(d - S.dur) > 0.5) {
           S.dur = d;
           if (S.lyr && S.lyr.recDur) S.lyr.delta = Math.abs(S.lyr.recDur - d);
+          judgeTiming();
           markDirty();
         }
 
@@ -1330,7 +1407,9 @@
       if (l.status === 'error') return ['連不上歌詞庫（' + (l.note || '網路問題') + '）。先用「自己出題」，或稍後按「換歌詞…」重新抓。', 'bad'];
       if (!l.synced) return ['這份歌詞沒有時間標記，不能自動停。請用「自己出題」。', 'warn'];
       var text = '共 ' + l.n + ' 句，可出題 ' + l.ask + ' 句。';
-      if (l.delta != null && l.delta > 2.5) return [text + '歌詞版本和這支影片長度差 ' + l.delta.toFixed(0) + ' 秒，出題前先看右邊亮的那句對不對。', 'warn'];
+      if (l.why === 'past') return [whyNot(l) + '。按「換歌詞…」換一份，或用「自己出題」。', 'bad'];
+      if (l.why) return [text + whyNot(l) + '，所以不自動停。聽到上一句唱完，點右邊下一句的「出這句」：音樂馬上停、出題，這首也順便對好時間。', 'warn'];
+      if (l.own && ((l.tim && l.tim.kind !== 'ok') || (H.song && H.song.sync === 'check'))) return [text + '這首已經對過時間。', ''];
       return [text, ''];
     }
     /** One line telling the host what to press next. */
@@ -1341,6 +1420,10 @@
       if (s.ad) return 'YouTube 廣告中：等它播完，或到大螢幕點影片上的「略過」。';
       if (H.phase === 'juke') return 'MV 輪播中：電視一支接一支播完整 MV。N 下一支，P 上一支，空白鍵暫停；點右邊歌單裡的歌，就改播那一支。要回到遊戲按 M。';
       if (H.phase === 'title') return '大家猜歌名。提示：1 年份、2 歌手、3 字數、Q 三選一，再按一次就收回。猜到了按 R 公布歌名。';
+      if (H.phase === 'revealed' && s.lyr && s.lyr.byClock === false) {
+        return s.lyr.why === 'past' ? '歌名已公布。這份歌詞是別的版本：要玩接歌詞，先按「換歌詞…」，或用「自己出題」。不玩就按 N 下一首。'
+          : '歌名已公布。這首的歌詞時間還沒對過：聽到上一句唱完，在右邊歌詞點下一句的「出這句」。不玩就按 N 下一首。';
+      }
       if (H.phase === 'revealed') return '歌名已公布。玩接歌詞：按 L 隨機出題，或 K 下一句就出題。不玩就按 N 下一首。';
       if (H.phase === 'armed') return '題目選好了，音樂唱到那一句前會自己停。不要這題按 Esc。';
       if (H.phase === 'ask') return '等大家接唱。求救：Q 三選一、W 兩個字、E 求救親友。按錯了按 ⌫ 收回。好了按 Enter 公布答案。';
@@ -1445,13 +1528,15 @@
         return '<div class="ln' + (l.ok ? '' : ' no') + '" data-i="' + l.i + '"' + (l.t != null ? ' data-t="' + l.t + '"' : '') + '>' +
           '<span class="tt">' + (l.t != null ? C.fmtTime(l.t) : '') + '</span>' +
           '<span class="tx">' + esc(l.text) + '</span><span class="nn">' + (l.kind === 'lyric' ? l.n + ' 字' : '') + '</span>' +
-          (synced && l.kind === 'lyric' ? '<button data-act="ask">出題</button><button data-act="sync">對時</button>' : (l.kind === 'lyric' ? '<button data-act="manual">出題</button>' : '')) + '</div>';
+          (synced && l.kind === 'lyric' ? '<button data-act="ask">出題</button><button data-act="askNow" class="btn-strong" title="聽到上一句唱完時按：音樂馬上停，用這一句出題，並對好這首的時間">出這句</button><button data-act="sync">對時</button>'
+            : (l.kind === 'lyric' ? '<button data-act="manual">出題</button>' : '')) + '</div>';
       }).join('');
       markLines();
     }
     function markLines() {
       var s = H.s;
       if (!s) return;
+      setAttr(d.hLines, 'data-trust', s.lyr && s.lyr.byClock === false ? 'no' : 'yes');   // 'no': each line offers 出這句 in place of 出題
       var rows = d.hLines.children;
       var used = s.used || [];
       for (var i = 0; i < rows.length; i++) {
@@ -1517,6 +1602,7 @@
         else if (act === 'dlg') { var dlg = document.getElementById(actBtn.dataset.dlg); if (dlg) { syncSettings(); dlg.showModal(); dlg.scrollTop = 0; } }   // the browser scrolls to the first button, which is at the end
         else if (act === 'errNext') send('next');
         else if (act === 'ask' && lineRow) send('lyricPick', { i: Number(lineRow.dataset.i) });
+        else if (act === 'askNow' && lineRow) send('lyricPickNow', { i: Number(lineRow.dataset.i) });
         else if (act === 'sync' && lineRow) send('offsetSyncLine', { i: Number(lineRow.dataset.i) });
         else if (act === 'manual' && lineRow) send('lyricManual', { input: H.lines[Number(lineRow.dataset.i)].text });
         else if (act === 'toggleSong' && songRow) send('songToggle', { yt: songRow.dataset.yt });
