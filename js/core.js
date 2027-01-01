@@ -173,6 +173,22 @@
   function pauseAt(line, offset, lead) {
     return Math.max(0, line.t + (offset || 0) - (lead || 0));
   }
+  /**
+   * Whether asking `line` at video time `now` means going back for it. A line whose stop is a second or more
+   * ahead is reached by simply playing on, however far off it is: the music is not touched. A line already
+   * sung, or within a second of its stop, is gone back for.
+   */
+  function pickJumps(line, offset, lead, now) {
+    if (!line || line.t == null) return false;
+    return pauseAt(line, offset, lead) - now < 1;
+  }
+  /** A wait in words: whole seconds, and minutes from a minute up ("24 秒", "1 分 24 秒", "3 分鐘"). */
+  function fmtWait(seconds) {
+    var s = Math.ceil(Number(seconds));
+    if (!(s > 0)) return '0 秒';
+    var m = Math.floor(s / 60), r = s % 60;
+    return m ? m + (r ? ' 分 ' + r + ' 秒' : ' 分鐘') : s + ' 秒';
+  }
 
   /**
    * Seconds within which a lyric record and a video count as the same cut. The list marks a
@@ -927,6 +943,8 @@
     nextTarget: nextTarget,
     pickTarget: pickTarget,
     pauseAt: pauseAt,
+    pickJumps: pickJumps,
+    fmtWait: fmtWait,
     extraLead: extraLead,
     timingOf: timingOf,
     pickHidden: pickHidden,
