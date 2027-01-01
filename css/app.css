@@ -298,6 +298,7 @@ body[data-view="host"] { font-size: 16px; line-height: 1.45; background: linear-
 .h-panel h2 { margin: 0 0 10px; font-family: var(--display); font-size: 1.16em; font-weight: 900; display: flex; align-items: center; gap: 10px; }
 .h-panel h2 button { font-family: var(--round); }
 /* 結束遊戲，公布成績：放在分數那一格的標題列右邊，不用捲就看得到 */
+.h-panel h2.h-scorehead { flex-wrap: wrap; row-gap: 6px; white-space: nowrap; }   /* 欄位窄的時候，按鈕整顆換到下一列，字不折行 */
 #host .h-panel h2 .h-finish { margin-left: auto; border-color: #7c5a1c; color: var(--gold); }
 #host .h-panel h2 .h-finish.on { background: var(--gold); border-color: var(--gold); color: var(--ink); }
 #host .h-panel h2 .h-finish:disabled { color: var(--mute); border-color: var(--rail); opacity: .7; cursor: default; }
