@@ -273,6 +273,17 @@
     function buildOrder() {
       order = C.playOrder(songs.filter(eligible), { shuffle: S.set.shuffle, bestFirst: S.set.bestFirst });
     }
+    /**
+     * The order a game was dealt can be older than the list: the built-in list is updated in
+     * the middle of a party, or a song is switched back on. Such a song would come up only after
+     * everything dealt before it, so the songs still to come are dealt afresh, with it among them.
+     */
+    function dealInMissing() {
+      if (!order.length) return;
+      var dealt = {};
+      order.forEach(function (yt) { dealt[yt] = 1; });
+      if (songs.some(function (s) { return eligible(s) && !S.played[s.yt] && !dealt[s.yt]; })) order = [];
+    }
     function findNext() {
       if (!order.length) buildOrder();
       var k, i;
@@ -934,6 +945,7 @@
         store.set('ktv.songs.off.v1', off);
         songs.forEach(function (s) { s.on = !off[s.yt]; s.bad = !!badMap[s.yt]; });
         S.songsVer++;
+        dealInMissing();
         refreshCounts();
       },
       songsReset: function () {
@@ -1279,6 +1291,7 @@
       };
     }
     loadSongs();
+    dealInMissing();
     S.round = Object.keys(S.played).length;
     initPlayer();
     setInterval(tick, 40);
