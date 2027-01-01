@@ -824,8 +824,9 @@
         if (!canAsk() || !byClock()) return;
         var line = lines[Number(a.i)];
         if (!line || line.t == null) return;
-        var ahead = C.pauseAt(line, S.off, leadNow()) - S.t;
-        arm(line.i, !(ahead >= 1 && ahead <= 10));
+        // A line still ahead is reached by playing on, however far off: the music is not touched.
+        // Only a line already sung (its button says 跳回出題) is gone back for.
+        arm(line.i, C.pickJumps(line, S.off, leadNow(), S.t));
       },
       /**
        * 出這句, for a song whose lyric times cannot be trusted: the host presses it when the line
@@ -1177,12 +1178,18 @@
       if (S.lp === 'armed') return 'armed';
       return S.rev ? 'revealed' : 'title';
     }
+    /**
+     * 準備出題時就先遮住影片 covers the picture for the last stretch before the stop only: a line may have
+     * been chosen minutes ahead, and the picture should not be gone all that while.
+     */
+    var ARMED_COVER = 10, nearWas = false;
+    function armedNear() { return !S.ch || S.ch.stopAt == null || S.ch.stopAt - S.t <= ARMED_COVER; }
     function coverOn() {
       if (S.cur < 0 || S.ended) return true;
       if (S.ad && S.set.adShow) return false;   // an advert: show it, its Skip button is inside the picture
       if (S.peek != null) return !S.peek;
       if (S.lp === 'ask' || S.lp === 'answer') return true;
-      if (S.lp === 'armed' && S.set.coverArmed) return true;
+      if (S.lp === 'armed' && S.set.coverArmed && armedNear()) return true;
       return !S.rev;
     }
     var dom = {};
@@ -1341,6 +1348,8 @@
             enterAsk();
           }
         }
+        var near = S.lp === 'armed' && armedNear();   // the moment the picture is to be covered needs a redraw of its own
+        if (near !== nearWas) { nearWas = near; if (S.set.coverArmed) markDirty(); }
 
         // 再聽一次: the run-up to a question is playing again and has to stop where the question
         // was held. Stopping on the mark itself always lands a little late, and every replay
@@ -1486,7 +1495,10 @@
           : '歌名已公布。這首的歌詞時間還沒對過：聽到上一句唱完，在右邊歌詞點下一句的「出這句」。不玩就按 N 下一首。';
       }
       if (H.phase === 'revealed') return '歌名已公布。玩接歌詞：按 L 隨機出題，或 K 下一句就出題。不玩就按 N 下一首。';
-      if (H.phase === 'armed') return '題目選好了，音樂唱到那一句前會自己停。不要這題按 Esc。';
+      if (H.phase === 'armed') {
+        return '題目選好了：音樂照常播，' + (s.ch && s.ch.stopAt != null ? '還有 ' + C.fmtWait(s.ch.stopAt - s.t) + '到那一句，' : '') +
+          '到了會自己停。想換一句，直接點右邊歌詞的另一句；不要這題按 Esc。';
+      }
       if (H.phase === 'ask') return '等大家接唱。求救：Q 三選一、W 兩個字、E 求救親友。按錯了按 ⌫ 收回。好了按 Enter 公布答案。';
       if (H.phase === 'answer') return '答對的隊伍按 +1。按空白鍵繼續播放，或 N 下一首。按錯了按 ⌫ 回上一步。';
       return '';
@@ -1583,7 +1595,7 @@
       if (!ch) { setText(d.hChState, '還沒出題'); setHTML(d.hCh, ''); }
       else {
         var state = '';
-        if (s.lp === 'armed') state = '已選好這一句，音樂會在 ' + Math.max(0, ch.stopAt - s.t).toFixed(1) + ' 秒後停下';
+        if (s.lp === 'armed') state = '已選好這一句：音樂照常播，還有 ' + C.fmtWait(ch.stopAt - s.t) + '，到了會自己停';
         else if (s.lp === 'ask') state = '音樂已停，大螢幕顯示 ' + ch.n + ' 顆星';
         else if (s.lp === 'answer') state = '答案已公布，按空白鍵繼續播';
         if (s.rp) state = '重聽中，音樂會在 ' + Math.max(0, s.rp.to - s.t).toFixed(1) + ' 秒後停在原本的地方';   // 音樂已停 would not be true now
@@ -1620,14 +1632,17 @@
         return '<div class="ln' + (l.ok ? '' : ' no') + '" data-i="' + l.i + '"' + (l.t != null ? ' data-t="' + l.t + '"' : '') + '>' +
           '<span class="tt">' + (l.t != null ? C.fmtTime(l.t) : '') + '</span>' +
           '<span class="tx">' + esc(l.text) + '</span><span class="nn">' + (l.kind === 'lyric' ? l.n + ' 字' : '') + '</span>' +
-          (synced && l.kind === 'lyric' ? '<button data-act="ask">出題</button><button data-act="askNow" class="btn-strong" title="聽到上一句唱完時按：音樂馬上停，用這一句出題，並對好這首的時間">出這句</button><button data-act="sync">對時</button>'
+          (synced && l.kind === 'lyric' ? '<button data-act="ask" title="' + ASK_TITLE[0] + '">出題</button><button data-act="askNow" class="btn-strong" title="聽到上一句唱完時按：音樂馬上停，用這一句出題，並對好這首的時間">出這句</button><button data-act="sync">對時</button>'
             : (l.kind === 'lyric' ? '<button data-act="manual">出題</button>' : '')) + '</div>';
       }).join('');
       markLines();
     }
+    // 出題 on a line still ahead lets the music play on to it; on a line already sung it has to go back, and says so
+    var ASK_TITLE = ['音樂照常播，不會跳；唱到這一句前面會自己停下來出題', '這一句已經唱過：音樂會跳回這一句前面幾秒，再停下來出題'];
     function markLines() {
       var s = H.s;
       if (!s) return;
+      var lead = ((s.set && s.set.lead) || 0) + C.extraLead(s.lyr && s.lyr.recDur, s.dur);
       setAttr(d.hLines, 'data-trust', s.lyr && s.lyr.byClock === false ? 'no' : 'yes');   // 'no': each line offers 出這句 in place of 出題
       var rows = d.hLines.children;
       var used = s.used || [];
@@ -1640,6 +1655,11 @@
         }
         if (row.classList.contains('tgt') !== tgt) row.classList.toggle('tgt', tgt);
         if (row.classList.contains('used') !== usedRow) row.classList.toggle('used', usedRow);
+        var ask = row.__ask === undefined ? (row.__ask = row.querySelector('[data-act="ask"]')) : row.__ask;
+        if (ask) {
+          var back = C.pickJumps({ t: Number(row.dataset.t) }, s.off, lead, s.t);
+          if ((ask.dataset.back === '1') !== back) { ask.dataset.back = back ? '1' : '0'; ask.textContent = back ? '跳回出題' : '出題'; ask.title = ASK_TITLE[back ? 1 : 0]; }
+        }
       }
     }
     function renderSongs() {
