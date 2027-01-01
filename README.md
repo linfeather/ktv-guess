@@ -21,6 +21,8 @@ Open <https://linfeather.github.io/ktv-guess/> in Google Chrome to play; there i
 5. 把遊戲視窗（大螢幕）拖到電視，點它一下，按 `F` 全螢幕，再按「開始」。
 6. 點回後台。之後所有按鈕和快捷鍵都在後台按，電視會跟著動。
 
+後台上面有一個**小螢幕**，跟著電視播同一支影片，沒有聲音。電視還蓋著的時候，可以先在這裡看影片長什麼樣子，再決定要不要按 `V` 顯示影片；它下面那行字會寫電視現在是「蓋住」還是「正在播出」。不用的話把「小螢幕」的勾拿掉，也比較省網路。
+
 開場前花三分鐘彩排一次：
 
 - 按 `N`：電視出現「？？？」的招牌，而且**聲音從電視出來**。
@@ -28,7 +30,7 @@ Open <https://linfeather.github.io/ktv-guess/> in Google Chrome to play; there i
 - 按 `Enter`：燈籠亮起來變成歌詞。按右邊「分數」的 +1，電視上的分數會跳。
 - 後台中間亮起來的那一句，跟正在唱的是不是同一句。不是的話按那一句的「對時」。
 
-Mac as the control desk, TV as an extended display. Connect by HDMI, set the TV to "Extended display" in System Settings → Displays, send sound to the TV in System Settings → Sound → Output, open the game in Google Chrome, open the host console first, then drag the game window to the TV, press `F` there and click 開始. Operate everything from the host console on the MacBook.
+Mac as the control desk, TV as an extended display. Connect by HDMI, set the TV to "Extended display" in System Settings → Displays, send sound to the TV in System Settings → Sound → Output, open the game in Google Chrome, open the host console first, then drag the game window to the TV, press `F` there and click 開始. Operate everything from the host console on the MacBook. The console has a small, silent screen that follows the TV's video, so you can see a video before showing it with `V`; the line under it says whether the TV has the video covered or is showing it, and the 小螢幕 box switches it off.
 
 ## 在自己電腦上開 / Running it from this folder
 
