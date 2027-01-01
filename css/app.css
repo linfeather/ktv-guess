@@ -384,10 +384,21 @@ dialog p { margin: 6px 0; }
 .ar-find { display: flex; gap: 8px; align-items: center; margin: 8px 0; }
 #host .ar-find input { flex: 1 1 12em; min-width: 0; width: auto; background: var(--night); border: 1px solid var(--rail); border-radius: 7px; padding: .5em .7em; }
 #host .ar-find button { flex: none; }
+.ar-find label { flex: none; color: var(--mute); }
+#host .ar-find select { flex: none; background: var(--night); border: 1px solid var(--rail); border-radius: 7px; padding: .5em .5em; color-scheme: dark; cursor: pointer; }
 .ar-others { color: var(--mute); font-size: .9em; }
 #host .ar-others button { margin-left: 6px; padding: .2em .6em; font-weight: 500; }
 dialog ol.ar-list { list-style: none; padding: 0; margin: 10px 0 0; gap: 0; max-height: 42vh; overflow: auto; border: 1px solid var(--rail); border-radius: 8px; }
-.ar-row { display: grid; grid-template-columns: minmax(7em, 1fr) minmax(0, 1.6fr); gap: 4px 12px; align-items: center; padding: 7px 10px; border-bottom: 1px solid rgba(106, 42, 47, .5); }
+.ar-tools { display: flex; flex-wrap: wrap; gap: 6px 8px; align-items: center; margin: 10px 0 0; color: var(--mute); font-size: .9em; }
+#host .ar-tools button { padding: .2em .7em; font-weight: 500; }
+dialog .ar-tools + ol.ar-list { margin-top: 6px; }
+.ar-row { display: grid; grid-template-columns: auto 1.7em minmax(7em, 1fr) minmax(0, 1.6fr); gap: 4px 10px; align-items: center; padding: 7px 10px; border-bottom: 1px solid rgba(106, 42, 47, .5); }
+#host .ar-row .ar-on { margin: 0; accent-color: var(--gold); cursor: pointer; }
+#host .ar-row .ar-on:disabled { cursor: default; opacity: .45; }
+.ar-rank { color: var(--mute); font-size: .88em; font-variant-numeric: tabular-nums; text-align: right; }
+/* 沒勾的歌：名字變淡，右邊什麼都不要求 */
+.ar-row[data-on="0"] .ar-do { visibility: hidden; }
+.ar-row[data-on="0"] .ar-song b { color: var(--mute); font-weight: 500; }
 .ar-row:last-child { border-bottom: 0; }
 .ar-song { display: flex; flex-wrap: wrap; gap: 2px 8px; align-items: baseline; min-width: 0; }
 .ar-song b { overflow-wrap: anywhere; }
