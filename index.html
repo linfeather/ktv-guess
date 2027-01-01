@@ -53,8 +53,10 @@ document.write('<link rel="stylesheet" href="css/app.css' + KTV_FRESH + '">');
   </section>
 
   <section id="endScreen" hidden>
-    <h1 class="logo">全部唱完了</h1>
+    <h1 class="logo" id="endTitle">成績揭曉</h1>
+    <p class="end-head" id="endHead"></p>
     <div id="endScores"></div>
+    <p class="end-foot" id="endFoot"></p>
   </section>
 
   <div id="stageMsg" role="status"></div>
@@ -76,6 +78,7 @@ document.write('<link rel="stylesheet" href="css/app.css' + KTV_FRESH + '">');
     <button data-cmd="enter" title="Enter">公布答案</button>
     <button data-cmd="undo" title="Backspace">回上一步</button>
     <button data-cmd="scoresToggle" title="S">分數</button>
+    <button data-cmd="finish" title="結束遊戲，公布成績；再按一次回到遊戲">公布成績</button>
     <button data-cmd="juke" title="M">MV 輪播</button>
     <button data-cmd="fullscreen" title="F">全螢幕</button>
     <button id="barHost">開後台</button>
@@ -224,7 +227,7 @@ document.write('<link rel="stylesheet" href="css/app.css' + KTV_FRESH + '">');
 
     <div class="h-col">
       <section class="h-panel">
-        <h2>分數 <button data-cmd="scoresToggle" class="btn-mini" id="hScoresToggle">大螢幕顯示中</button></h2>
+        <h2>分數 <button data-cmd="scoresToggle" class="btn-mini" id="hScoresToggle">大螢幕顯示中</button><button data-cmd="finish" class="btn-mini h-finish" id="hFinish" title="電視換成成績畫面：誰獲勝、每一隊的名次和分數。按錯了按 ⌫，或再按一次回到遊戲">結束遊戲，公布成績</button></h2>
         <div id="hTeams"></div>
         <p class="h-hint">每隊有三種求救，各一次。點隊伍旁的「三選一」或「求救親友」就用掉並在大螢幕生效；「兩個字」只記帳，要亮哪兩個字，在「這一題」那一排字上點。點錯再點一下還回去。</p>
         <div class="btnrow">
@@ -375,6 +378,7 @@ document.write('<link rel="stylesheet" href="css/app.css' + KTV_FRESH + '">');
         <li><b>公布答案</b> <kbd>Enter</kbd>，答對的隊伍按 +1，再按 <kbd>空白鍵</kbd> 繼續播，或 <kbd>N</kbd> 下一首。</li>
       </ol>
       <p class="h-hint">最簡單的玩法：一直按右上角那顆黃色大按鈕，它永遠是「下一步」；要換歌就按紅色的「下一首」；答對的隊伍在右邊「分數」按 +1。上方那張黃色便條會告訴你現在該按什麼。</p>
+      <p><b>玩完了</b>：在右邊「分數」那一格的右上角按「結束遊戲，公布成績」。音樂停下來，電視換成成績畫面：誰是冠軍（同分就寫平手）、每一隊的名次和分數、用了幾次求救。分數這時還可以改。還想玩就按同一顆按鈕（這時寫「回到遊戲」），或按 <kbd>N</kbd> 播下一首。</p>
       <h3>三、按錯了怎麼辦</h3>
       <p><b>按 <kbd>⌫</kbd>（delete 鍵），或右上角的「↩ 回上一步」</b>，就會收回剛才那一步。可以連按，一步一步往回退；按鈕上會寫它要收回的是哪一步。</p>
       <table class="keys">
@@ -387,6 +391,7 @@ document.write('<link rel="stylesheet" href="css/app.css' + KTV_FRESH + '">');
         <tr><td>公布答案 <kbd>Enter</kbd></td><td>按 <kbd>⌫</kbd>，回到題目。</td></tr>
         <tr><td>加分、扣分、隊伍的求救代幣</td><td>按 <kbd>⌫</kbd>。也可以按 −1；代幣再點一下就還回去。</td></tr>
         <tr><td>下一首 <kbd>N</kbd></td><td>馬上按 <kbd>⌫</kbd>，回到上一首原本播到的地方。</td></tr>
+        <tr><td>結束遊戲，公布成績</td><td>再按一次同一顆按鈕（這時寫「回到遊戲」），或按 <kbd>⌫</kbd>：回到剛才那一首、那一題，音樂接著播。</td></tr>
       </table>
       <p class="h-hint">按了「繼續播放」或換了歌，前一題就結束了，不能再退回去。分數隨時可以用 −1 改。</p>
 
