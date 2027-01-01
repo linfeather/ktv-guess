@@ -1552,8 +1552,8 @@
       }
       if (s.sos) badges += badge('求救親友倒數 ' + s.sos.left + ' 秒', 'live');
       setHTML(d.hBadges, badges);
-      setText(d.hGuide, guide(s));
       drawNowPicks(s);
+      setText(d.hGuide, guide(s));
       var main = s.ad || s.err != null ? null : MAIN[H.phase];
       d.hMain.hidden = !main;
       if (d.hJuke) {
