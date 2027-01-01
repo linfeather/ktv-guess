@@ -710,7 +710,7 @@
       if (S.ps !== 1) player.playVideo();
     }
     /** A question put back (by ⌫, or with the game after the results) that waits for a line: is that line still ahead? */
-    var holdAtResults = false;   // the results went up while the player was still fetching the video: it is stopped the moment it plays
+    var holdAtResults = false;   // the results are up and the player was not at rest when they went up: it is stopped the moment it plays
     function armedStill() {
       if (S.lp !== 'armed' || !S.ch) return;
       if (S.ch.i >= 0 && lines[S.ch.i]) S.ch.stopAt = C.pauseAt(lines[S.ch.i], S.off, leadNow());   // the timing may have been nudged since
@@ -998,7 +998,7 @@
         var wasEnded = S.ended, finWas = S.fin;
         S.ended = !!s.ended; S.fin = s.fin || null;
         if (wasEnded && !S.ended) { holdAtResults = false; if (finWas && finWas.playing && ready) { try { player.playVideo(); } catch (e2) { /* ignore */ } } }   // the results are taken back: the music that was playing plays on
-        else if (!wasEnded && S.ended) { holdAtResults = S.ps === 3; try { if (ready) player.pauseVideo(); } catch (e3) { /* ignore */ } }                         // back on the results
+        else if (!wasEnded && S.ended) { holdAtResults = S.ps !== 2 && S.ps !== 0; try { if (ready) player.pauseVideo(); } catch (e3) { /* ignore */ } }                         // back on the results
         saveGame();
         toast('已回上一步：收回「' + e.what + '」');
       },
@@ -1136,9 +1136,9 @@
           if (f.playing && ready) { try { player.playVideo(); } catch (e) { /* ignore */ } }
           return;
         }
-        S.fin = { lp: S.lp, ch: S.ch, playing: S.ps === 1 || S.ps === 3 };   // 3: playing, and fetching more of the video just now
+        S.fin = { lp: S.lp, ch: S.ch, playing: S.ps === 1 || S.ps === 3 || (S.ps === -1 && S.cur >= 0) };   // 3: fetching more of the video; -1: an advert before the song
         S.ended = true; S.lp = ''; S.ch = null; S.cap = null; S.sos = null; S.rp = null; S.peek = null;
-        holdAtResults = S.ps === 3;
+        holdAtResults = S.ps !== 2 && S.ps !== 0;   // a player that cannot be stopped this instant (still fetching, or in an advert) is stopped when it plays
         try { if (ready) player.pauseVideo(); } catch (e) { /* ignore */ }
         sfx('reveal');
       },
