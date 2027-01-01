@@ -1,8 +1,42 @@
-# KTV 猜歌趴
+# KTV 猜歌趴 · KTV Guess Party
 
-聽前奏猜歌名，再接下一句歌詞。音樂直接從 YouTube 線上播放，歌詞在播放時向 LRCLIB 歌詞庫查詢，資料夾裡沒有任何音樂或歌詞檔。
+聽前奏猜歌名，再接下一句歌詞。一台電腦接電視就能開的派對遊戲：歌詞題自動出，主持人用另一個視窗（後台）控制，還有三選一和求救。音樂直接從 YouTube 線上播放，歌詞在播放時向 LRCLIB 歌詞庫查詢，資料夾裡沒有任何音樂或歌詞檔。
 
-A party game: guess the song title from the intro, then sing the next lyric line. Music streams from YouTube; lyrics are looked up live from the LRCLIB database. No music or lyric files are stored in this folder.
+A party game for a laptop and a TV: guess the song title from the intro, then sing the next lyric line. Music streams from YouTube; lyric questions are made automatically from lyrics looked up live in the LRCLIB database; the host runs the show from a second window. No music or lyric files are stored in this folder.
+
+**[▶ 線上玩 / Play online](https://linfeather.github.io/ktv-guess/)**　·　開源，[MIT 授權](LICENSE)：歡迎拿去改、拿去辦自己的派對。Open source under the [MIT License](LICENSE): fork it and run your own party.
+
+![一題的流程：猜歌名、給提示、公布歌名、接下一句、求救、公布答案、加分、成績揭曉](docs/demo.gif)
+
+| 猜歌名 / Guess the title | 接下一句 / Sing the next line |
+|---|---|
+| ![電視畫面：歌名還是問號，旁邊是三選一](docs/tv-title.png) | ![電視畫面：一排紅燈籠，其中兩個字亮了，下面是三選一](docs/tv-lyric.png) |
+| **主持人後台 / Host console** | **成績揭曉 / Results** |
+| ![主持人後台：答案、歌詞清單、分數和快捷鍵](docs/console.png) | ![電視畫面：成績揭曉，冠軍和每一隊的分數](docs/tv-results.png) |
+
+上面畫面裡的歌名、歌手、歌詞和影片畫面都是為了示範編的，不是真的歌。The songs, artists, lyric lines and the video picture in these screens were made up for the demo.
+
+## 有什麼 / What it does
+
+- **兩關**：先聽前奏猜歌名，可以給年份、歌手、字數的提示，或三選一。公布歌名之後接下一句歌詞：音樂會自己停在那一句前面，電視掛出一排紅燈籠，寫「共幾個字」。
+- **求救**：三選一（三句字數一樣，只差兩三個字）、亮兩個字、求救親友倒數，每隊各一次。主持人也可以自己點要亮哪一個字。
+- **主持人後台**：另一個視窗，只有主持人看得到答案和整首歌詞，還有一個跟著電視播的小螢幕。每個按鈕都有快捷鍵，按錯了按 `⌫` 回上一步。
+- **歌單**：內建 1990 到 2025 年台灣 KTV 常點的歌 1,570 首，可以照年代勾。貼 YouTube 連結或寫歌手的名字，就能加自己的歌。
+- **計分**：最多六隊。玩完按「結束遊戲，公布成績」，電視公布冠軍和每一隊的名次。
+- **沒在玩的時候**：電視可以輪播 MV。
+- 不用安裝，沒有後端，也沒有建置步驟：就是幾個 HTML、CSS 和 JavaScript 檔，用 Google Chrome 開。
+
+Two rounds per song (guess the title, then the next lyric line, which the music stops just before); lifelines (three choices of equal length, two characters, ask a friend); a host console with the answers, the lyrics, a small monitor and a key for everything, and Backspace to take a step back; 1,570 built-in KTV favourites from Taiwan, 1990 to 2025, plus your own by pasting YouTube links or naming an artist; scores for up to six teams with a results screen; MV rotation for when no game is on. Nothing to install, no server side, no build step.
+
+## 拿去用 / Use it for your own party
+
+1. 按這個頁面右上角的 **Fork**，把專案複製到你自己的 GitHub 帳號。
+2. 在你的那一份：Settings → Pages →「Build and deployment」的 Source 選「Deploy from a branch」，Branch 選 `gh-pages` 和 `/ (root)`，按 Save（[GitHub 的說明](https://docs.github.com/en/pages/getting-started-with-github-pages/configuring-a-publishing-source-for-your-github-pages-site)）。過一兩分鐘，你就有自己的網址：`https://你的帳號.github.io/ktv-guess/`。
+3. 想換成自己的歌單：改 `songs.js`；或在後台「歌單管理」加歌，再按「匯出歌單」，用下載的 `songs.js` 換掉原本那一個。
+
+不放上網也可以：把資料夾抓下來，照下面「在自己電腦上開」那一節。主要的程式是四個檔：`index.html`、`css/app.css`、`js/core.js`（規則，不碰畫面）和 `js/app.js`（電視和後台）；歌單在 `songs.js`。
+
+Fork the repository, turn on GitHub Pages for the `gh-pages` branch (Settings → Pages → Deploy from a branch → `gh-pages`, `/ (root)`), and the game is on your own address. Replace `songs.js` with your own list, or build one in the console's song manager and export it. To run it without publishing anything, see "Running it from this folder" below.
 
 ## 線上版 / Online version
 
@@ -159,7 +193,26 @@ A bare YouTube link is enough: the console reads the video's own title through Y
 - **電視把畫面邊緣切掉**：用電視遙控器把畫面比例改成「原尺寸」或「Just Scan」。
 - **螢幕休眠**：遊戲開始後，大螢幕會要求電腦不要讓螢幕休眠。還是建議插著電源。
 
+## 授權 / License
+
+這個專案自己的程式和說明以 [MIT License](LICENSE) 釋出（© 2026–2027 linfeather）：可以自由使用、修改、散布，商用也可以，只要保留授權聲明。
+
+MIT 只涵蓋這個專案自己寫的部分。下面這些不是本專案的東西，各有各的授權或條款：
+
+| 內容 | 來源 | 授權／條款 |
+|---|---|---|
+| 簡繁轉換 `vendor/opencc-full.js`（沒有改過） | [opencc-js](https://github.com/nk2028/opencc-js) 1.0.5 | 程式是 MIT（`vendor/opencc-LICENSE.txt`）；裡面的字典資料出自 [opencc-data](https://github.com/nk2028/opencc-data)／[OpenCC](https://github.com/BYVoid/OpenCC)，是 Apache License 2.0（`vendor/opencc-data-LICENSE.txt`） |
+| 字型 | Noto Serif TC、Chiron GoRound TC、Iansui（芫荽） | SIL Open Font License 1.1。執行時從 Google Fonts 載入，沒有放在這個資料夾 |
+| 音樂和影片 | YouTube，用它自己的播放器嵌入 | 屬於各自的權利人，播放時適用 YouTube 的服務條款。本專案不下載、不儲存任何影音 |
+| 歌詞 | [LRCLIB](https://lrclib.net)，播放時才查 | 屬於各自的權利人。本專案不含任何歌詞 |
+| 查歌名、歌手、年份和歌手的熱門歌 | iTunes Search API、YouTube 的 oEmbed 和 Data API | 各自的使用條款 |
+
+內建歌單 `songs.js` 只有影片代碼、歌名、歌手、年份和歌詞庫的編號。
+
+The project's own code and documentation are released under the [MIT License](LICENSE) (© 2026–2027 linfeather). That covers what was written for this project only. Not part of it, and under their own licences or terms: the bundled, unmodified opencc-js 1.0.5 (code MIT; the dictionary data inside it comes from opencc-data and OpenCC under the Apache License 2.0; both licence texts are in `vendor/`); the typefaces Noto Serif TC, Chiron GoRound TC and Iansui (SIL Open Font License 1.1), loaded from Google Fonts when the page runs; the music and videos, which stay on YouTube, belong to their owners and are played through YouTube's own embedded player under its terms; the lyrics, which belong to their owners and are looked up in LRCLIB while a song plays; and the iTunes and YouTube look-up services. The built-in list `songs.js` holds video ids, titles, artists, years and lyric-record numbers only.
+
 ## 來源 / Credits
 
-- 玩法參考開源專案 [GuessSong](https://github.com/Waynting/GuessSong)（MIT）。這裡的程式是另外寫的，改用 YouTube 播放並加上歌詞題。
-- 歌詞：[LRCLIB](https://lrclib.net)。簡繁轉換：[opencc-js](https://github.com/nk2028/opencc-js)（MIT，放在 `vendor/`）。
+- 玩法參考開源專案 [GuessSong](https://github.com/Waynting/GuessSong)（MIT）。這裡的程式是另外寫的，沒有用它的程式碼；改用 YouTube 播放，並加上歌詞題。
+- 求救的點子來自電視節目《百萬大歌星》。
+- 歌詞：[LRCLIB](https://lrclib.net)。簡繁轉換：[opencc-js](https://github.com/nk2028/opencc-js)。
