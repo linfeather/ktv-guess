@@ -56,6 +56,7 @@
     'ArrowUp': ['volBy', { d: 5 }], 'ArrowDown': ['volBy', { d: -5 }],
     '0': ['restart'], 's': ['scoresToggle'], 't': ['offsetTap'], 'f': ['fullscreen'], 'm': ['juke'],
     '[': ['offsetBy', { d: -0.25 }], ']': ['offsetBy', { d: 0.25 }],
+    'b': ['lyricReplay', { s: 10 }],
   };
 
   // ------------------------------------------------------------- helpers
@@ -178,6 +179,7 @@
       lyr: { status: 'idle' }, off: 0, line: -1,
       ch: null, used: [], cap: null, topts: null, sos: null, ad: false,
       juke: null, jukeAsk: false,
+      rp: null,   // while the run-up to a question is played again: { to: where the music stops again, end: true once it has been told to stop }
       teams: Array.isArray(saved.teams) && saved.teams.length ? saved.teams : [{ name: '紅隊', score: 0 }, { name: '白隊', score: 0 }],
       showScores: saved.showScores !== false,
       played: saved.played || {},
@@ -389,6 +391,7 @@
       var juke = !!S.juke;   // an MV of the rotation: shown, named, and none of the game's book-keeping
       var from = at != null ? at : startOf(song);
       clearUndo();
+      S.rp = null;
       S.cur = i; S.ended = false; S.rev = juke; S.lp = ''; S.peek = null;
       S.hints = { y: false, a: false, n: false };
       S.topts = null; S.toptsOff = null; S.sos = null; S.ad = false; adLast = 0; adRise = 0; loadAt = performance.now();
@@ -470,6 +473,7 @@
     /** No song on: the lobby, or the end screen. */
     function clearSong() {
       S.cur = -1; S.rev = false; S.lp = ''; S.ch = null; S.cap = null; S.peek = null;
+      S.rp = null;
       S.hints = { y: false, a: false, n: false };
       S.topts = null; S.toptsOff = null; S.sos = null; S.ad = false; S.err = null; S.blocked = false;
       S.used = []; S.line = -1; S.t = 0; S.dur = 0;
@@ -482,6 +486,7 @@
       var back = { ended: wasEnded };
       if (song && !wasEnded) {   // a game song is on: remember all of it, to put it back afterwards
         back.song = song.yt; back.t = S.t; back.used = S.used.slice();
+        if (S.rp) back.t = S.rp.to;   // in the middle of a replay: come back to where the question was held, not to wherever the replay had got to
         back.s = JSON.stringify({ rev: S.rev, hints: S.hints, topts: S.topts, toptsOff: S.toptsOff || null, lp: S.lp, ch: S.ch });
       }
       // what the game has used since the last rotation goes to the back of the queue
@@ -710,6 +715,9 @@
     }
     function enterAsk() {
       S.lp = 'ask'; S.peek = null;
+      // Where the music was held, by the clock that stopped it: 再聽一次 plays up to this moment again.
+      // The player's own reading is no better at this instant: it is coarse and a little behind.
+      if (S.ch) S.ch.held = S.t;
       sfx('stop');
       markDirty();
     }
@@ -728,6 +736,12 @@
       if (S.lp === 'armed' && S.ch && S.ch.i >= 0 && lines[S.ch.i]) S.ch.stopAt = C.pauseAt(lines[S.ch.i], S.off, leadNow());
       judgeTiming();
     }
+    /**
+     * While the run-up to a question is played again, skipping ahead must not land in the
+     * answer: the player would sing a moment of it before `tick` could stop it. Half a second
+     * short of the stop also gives the clock time to settle after the jump.
+     */
+    function shortOfReplayEnd(t) { return S.rp ? Math.min(t, Math.max(0, S.rp.to - 0.5)) : t; }
     var CMD = {
       start: function () { S.started = true; initAudio(); keepAwake(); },
       toggle: function () {
@@ -743,9 +757,9 @@
         if (S.lp === 'ask') CMD.lyricReveal();
         else if (S.lp === 'answer') CMD.lyricContinue();
       },
-      seekBy: function (a) { if (S.cur >= 0 && ready) seek(S.t + (Number(a.d) || 0)); },
-      seekTo: function (a) { if (S.cur >= 0 && ready) seek(Number(a.t) || 0); },
-      restart: function () { var song = curSong(); if (!song || !ready) return; seek(startOf(song)); player.playVideo(); },
+      seekBy: function (a) { if (S.cur >= 0 && ready) seek(shortOfReplayEnd(S.t + (Number(a.d) || 0))); },
+      seekTo: function (a) { if (S.cur >= 0 && ready) seek(shortOfReplayEnd(Number(a.t) || 0)); },
+      restart: function () { var song = curSong(); if (!song || !ready) return; S.rp = null; seek(startOf(song)); player.playVideo(); },
       vol: function (a) {
         S.vol = clamp(Math.round(Number(a.v) || 0), 0, 100);
         store.set('ktv.vol', S.vol);
@@ -857,6 +871,7 @@
       lyricCancel: function () {
         if (!S.lp) return;
         S.lp = ''; S.ch = null; S.peek = null;
+        S.rp = null;   // heard again at this moment: the music simply plays on
       },
       lyricHint: function () {
         if (S.lp !== 'ask' || !S.ch) return;
@@ -930,10 +945,29 @@
         if (S.ch.i >= 0) S.used.push(S.ch.i);
         if (S.ch.text) {
           var len = line && line.end != null ? clamp(line.end - line.t, 2.5, 9) : 5;
-          S.cap = { text: S.ch.text, until: S.t + len + 0.8 };
+          var sungFrom = S.rp ? Math.max(S.t, S.rp.to) : S.t;   // heard again at this moment: the line comes only after the place the music was held
+          S.cap = { text: S.ch.text, until: sungFrom + len + 0.8 };
         }
         S.lp = ''; S.ch = null; S.peek = null;
+        S.rp = null;   // heard again at this moment: nothing stops the music at the old place now
         if (ready) player.playVideo();
+      },
+      /**
+       * 再聽一次: the audience wants the run-up to the question once more. The music goes back
+       * `s` seconds from where the question was held and plays; `tick` stops it at that place
+       * again. Pressed while it is playing again, it goes back another `s` seconds from where
+       * the music has got to, so that two presses of ten make twenty.
+       * The question itself is not touched, and this is not a step for ⌫ to take back.
+       */
+      lyricReplay: function (a) {
+        if ((S.lp !== 'ask' && S.lp !== 'answer') || !S.ch || !ready) { toast('「再聽一次」要在歌詞題進行中才能用', 'err'); return; }
+        var s = clamp(Number(a.s) || 10, 5, 60);
+        var held = S.ch.held != null ? S.ch.held : (S.rp ? S.rp.to : S.t);
+        if (held < 0.5) { toast('這一題就在歌的開頭，前面沒有可以再聽的', 'err'); return; }
+        var from = Math.max(0, (S.rp ? Math.min(S.t, held) : held) - s);
+        S.rp = { to: held };
+        seek(from);
+        player.playVideo();
       },
       undo: function () {
         var e = undoStack.pop();
@@ -1315,6 +1349,19 @@
           }
         }
 
+        // 再聽一次: the run-up to a question is playing again and has to stop where the question
+        // was held. Stopping on the mark itself always lands a little late, and every replay
+        // would then creep nearer the answer. So the music stops a little short of it, and is
+        // then put on the mark exactly.
+        if (S.rp) {
+          if ((S.lp !== 'ask' && S.lp !== 'answer') || !S.ch) { S.rp = null; markDirty(); }   // the question was taken back meanwhile: nothing to stop for
+          else {
+            if (playing && !seekGuard && est >= S.rp.to - 0.15) { S.rp.end = true; player.pauseVideo(); }
+            // only once the player reports that it has stopped: it stays stopped through a jump then, and would play on from any other state
+            if (S.rp.end && S.ps === 2) { seek(S.rp.to); S.rp = null; markDirty(); }
+          }
+        }
+
         var li = S.lyr.synced && lines.length && !S.ad ? C.lineIndexAt(lines, est - S.off) : -1;
         if (li !== S.line) { S.line = li; markDirty(); }
         if (S.cap && est > S.cap.until) { S.cap = null; markDirty(); }
@@ -1519,6 +1566,7 @@
         if (s.lp === 'armed') state = '已選好這一句，音樂會在 ' + Math.max(0, ch.stopAt - s.t).toFixed(1) + ' 秒後停下';
         else if (s.lp === 'ask') state = '音樂已停，大螢幕顯示 ' + ch.n + ' 顆星';
         else if (s.lp === 'answer') state = '答案已公布，按空白鍵繼續播';
+        if (s.rp) state = '重聽中，音樂會在 ' + Math.max(0, s.rp.to - s.t).toFixed(1) + ' 秒後停在原本的地方';   // 音樂已停 would not be true now
         setText(d.hChState, state);
         var line = !ch.text ? '（只給字數：' + ch.n + ' 個字）'
           : s.lp === 'ask' ? picksHTML(ch) + '<small class="pk-note">共 ' + ch.n + ' 個字。點哪個字，電視就亮哪個字；再點一次收回去。</small>'
