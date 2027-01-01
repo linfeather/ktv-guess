@@ -280,6 +280,34 @@
       </div>
       <p id="songsMsg" class="h-hint"></p>
       <p class="h-hint">在右邊歌單把滑鼠移到某一首，可以按「停用」讓它不被抽到。</p>
+
+      <h3>加一位歌手</h3>
+      <p>寫歌手的名字，會列出這位歌手最紅的 20 首。歌單裡還沒有的，再替每一首找一支 YouTube 影片。</p>
+      <div class="ar-find">
+        <input type="text" id="arName" placeholder="例如：周杰倫" autocomplete="off" aria-label="歌手的名字">
+        <button type="button" data-ar="find" class="btn-strong">找最紅的 20 首</button>
+      </div>
+      <p id="arMsg" class="h-hint" aria-live="polite"></p>
+      <p id="arOthers" class="ar-others" hidden></p>
+      <ol id="arList" class="ar-list" hidden></ol>
+      <div class="dlg-actions" id="arActions" hidden><button type="button" data-ar="add" class="btn-strong" disabled>加入 0 首</button></div>
+      <details class="ar-key">
+        <summary>想讓它自動找影片：用你自己的 YouTube 金鑰</summary>
+        <p>沒有金鑰也能用：缺影片的歌會有一個「到 YouTube 找」的連結，把找到的影片連結貼回那一列。</p>
+        <p>有金鑰就全自動。金鑰免費，申請一次就好，每天可以找 100 首：</p>
+        <ol>
+          <li>照 <a href="https://developers.google.com/youtube/v3/getting-started?hl=zh-tw" target="_blank" rel="noopener">Google 的說明</a>，用你的 Google 帳號建立一個專案，啟用「YouTube Data API v3」。</li>
+          <li>在同一個專案建立一把「API 金鑰」，複製那一串字。</li>
+          <li>貼在下面，按「記住金鑰」。</li>
+        </ol>
+        <div class="ar-find">
+          <input type="password" id="arKey" placeholder="把金鑰貼在這裡" autocomplete="off" aria-label="YouTube 金鑰">
+          <button type="button" data-ar="keySave">記住金鑰</button>
+          <button type="button" data-ar="keyClear">清掉金鑰</button>
+        </div>
+        <p id="arKeyMsg" class="h-hint" aria-live="polite"></p>
+        <p class="h-hint">金鑰只存在這台電腦的瀏覽器裡，不會傳到大螢幕，也不會放進匯出的歌單。</p>
+      </details>
       <div class="dlg-actions"><button value="close" class="btn-primary">關閉</button></div>
     </form>
   </dialog>
@@ -368,6 +396,7 @@
 
       <h3>六、加自己的歌</h3>
       <p>右上角「歌單管理」：一行貼一個 YouTube 連結，按「加入這些歌」，歌名、歌手和年份會自動查，一首大約 2 秒。查錯了的話，在連結後面自己寫 <code>| 歌名 | 歌手 | 年份</code>，再加一次就會改掉。YouTube 查不到、或不准在別的網站播放的影片不會加進去，會留在框裡。</p>
+      <p>想一次加一位歌手：同一個視窗的「加一位歌手」，寫名字，按「找最紅的 20 首」。歌單裡已經有的會標出來；其餘的，每一列按「到 YouTube 找」，把影片連結貼回那一列，最後按「加入」。貼上自己的 YouTube 金鑰（那裡有申請步驟）就會自動找影片，每天 100 首。</p>
 
       <h3>七、常見狀況</h3>
       <ul>
