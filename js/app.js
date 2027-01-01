@@ -336,6 +336,7 @@
             onStateChange: function (e) {
               S.ps = e.data;
               if (e.data === 1) { S.err = null; S.blocked = false; errStreak = 0; clearTimeout(blockTimer); }
+              if (e.data === 1 && !MUTED && S.vol > 0) { try { if (player.isMuted()) player.unMute(); } catch (err) { /* ignore */ } }   // the console's small screen is muted: should a browser pass that on to this player, the song is still heard
               if (e.data !== -1) S.ad = false;   // the advert is over: cover the song again at once
               if (e.data === 0 && S.juke && performance.now() - loadAt > 1500) { exec('next'); return; }   // an MV is over: on to the next
               markDirty();
@@ -1640,6 +1641,94 @@
         if (row.classList.contains('played') !== played) row.classList.toggle('played', played);
       }
     }
+
+    // ---------------------------------------------------------- small screen
+    // A second player in the console, always silent, that follows the big screen: same video, same place,
+    // playing or stopped with it. The host sees the video while the TV still has it covered. It plays only
+    // while it is in sight, which YouTube asks of players that start by themselves.
+    var PV = { on: store.get('ktv.host.pv', true) !== false, api: false, player: null, ready: false, seen: true, yt: '', bad: false, moved: 0, kicked: 0 };
+    var pv = { box: $('#hPv'), screen: $('#hPvScreen'), say: $('#hPvSay'), sw: $('#hPvOn') };
+    function pvSay() {
+      var s = H.s, text = '還沒有歌在播', live = false;
+      if (s && s.started && H.song && !s.ended) {
+        if (PV.bad) text = '小螢幕播不了這支影片';
+        else if (H.cover) text = '電視上蓋住，觀眾看不到';
+        else { text = '電視上正在播出'; live = true; }
+      }
+      setText(pv.say, text);
+      setAttr(pv.say, 'data-live', live ? '1' : '0');
+    }
+    function pvMake() {
+      PV.player = new window.YT.Player('pvYt', {
+        width: '100%', height: '100%',
+        playerVars: { autoplay: 0, mute: 1, controls: 0, disablekb: 1, fs: 0, iv_load_policy: 3, modestbranding: 1, playsinline: 1, rel: 0, origin: location.origin },
+        events: {
+          onReady: function () { PV.ready = true; pvQuiet(); pvFollow(); },
+          onStateChange: function (e) { if (e.data === 1 || e.data === 3) pvQuiet(); },   // silent every time it starts, whatever else changed the sound
+          onError: function () { PV.bad = true; pvSay(); },
+        },
+      });
+    }
+    function pvQuiet() { try { PV.player.mute(); } catch (e) { /* ignore */ } }
+    function pvStart() {
+      if (PV.api) return;
+      PV.api = true;
+      window.onYouTubeIframeAPIReady = pvMake;
+      var tag = document.createElement('script');
+      tag.src = 'https://www.youtube.com/iframe_api';
+      document.head.appendChild(tag);
+    }
+    /** Brings the small screen in step with the big one. Called a few times a second. */
+    function pvFollow() {
+      pvSay();
+      if (!PV.ready) return;
+      var s = H.s, p = PV.player, now = Date.now();
+      var want = PV.on && s && s.started && H.song && !s.ended ? H.song.yt : '';
+      // only a big screen that is on the song itself, playing or stopped, is followed: while it loads, or shows
+      // an advert (whose clock is not the song's), this one waits
+      var sure = !!want && !s.ad && (s.ps === 1 || s.ps === 2);
+      var rolling = sure && s.ps === 1 && PV.seen;
+      var at = !want ? 0 : sure ? Math.max(0, s.t || 0) : H.song.start || 0;
+      if (want !== PV.yt) {
+        PV.yt = want; PV.bad = false; PV.moved = now;
+        if (!want) { try { p.stopVideo(); } catch (e) { /* ignore */ } return; }
+        pvQuiet();
+        if (rolling) p.loadVideoById({ videoId: want, startSeconds: at }); else p.cueVideoById({ videoId: want, startSeconds: at });
+        return;
+      }
+      if (!want || PV.bad) return;
+      var mine = p.getPlayerState();
+      if (!sure) { if (s.ps !== 3 && (mine === 1 || mine === 3)) p.pauseVideo(); return; }
+      var gap = Math.abs((p.getCurrentTime() || 0) - at);
+      if (rolling) {
+        if (mine === 1 || mine === 3) { if (gap > 1.5 && now - PV.moved > 2000) { p.seekTo(at, true); PV.moved = now; } }
+        else if (now - PV.kicked > 1200) {
+          // stopped or only cued: go to the place and play. Unstarted (-1) may be an advert of its own: just ask it to play
+          PV.kicked = now; PV.moved = now;
+          if ((mine === 2 || mine === 5) && gap > 1.5) p.seekTo(at, true);
+          p.playVideo();
+        }
+      } else if (mine === 1 || mine === 3) p.pauseVideo();
+      else if (PV.seen && s.ps === 2 && gap > 0.5 && now - PV.moved > 800) {
+        PV.moved = now;
+        if (mine === 2) p.seekTo(at, true);
+        else if (mine === 5) p.cueVideoById({ videoId: want, startSeconds: at });   // seeking a video that is only cued would start it
+      }
+    }
+    function pvSwitch(on) {
+      PV.on = on;
+      store.set('ktv.host.pv', on);
+      pv.sw.checked = on;
+      setAttr(pv.box, 'data-on', on ? '1' : '0');
+      if (on) pvStart();
+      pvFollow();
+    }
+    pv.sw.addEventListener('change', function () { pvSwitch(pv.sw.checked); pv.sw.blur(); });   // the switch must not keep the keyboard: Space is play and pause
+    if ('IntersectionObserver' in window) {
+      new IntersectionObserver(function (seen) { PV.seen = seen[seen.length - 1].intersectionRatio >= 0.5; }, { threshold: [0, 0.5, 1] }).observe(pv.screen);
+    }
+    pvSwitch(PV.on);
+    setInterval(pvFollow, 400);
 
     // ---------------------------------------------------------------- events
     function twoStep(btn, fn) {
