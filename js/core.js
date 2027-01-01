@@ -411,6 +411,90 @@
     return 'https://youtu.be/' + yt + ' | ' + clean(info.title) + ' | ' + clean(info.artist) + ' | ' + (info.year || '');
   }
 
+  // ------------------------------------------------ an artist's best-known songs
+  // Adding an artist: a music catalogue lists the artist's best-known songs, the songs already in the list
+  // are set aside, and a YouTube search (with the host's own key) finds a video for each of the others.
+  /**
+   * The songs in a catalogue lookup of one artist, best-known first: each song once under its plain name
+   * ("(Live)" and "(feat. …)" are the same song), with the earliest year it came out.
+   */
+  function topSongs(results, artist, n) {
+    var rows = (results || []).filter(function (r) { return r && r.wrapperType === 'track' && r.kind === 'song' && plainKey(trackBase(r.trackName)); });
+    var seen = {}, out = [];
+    rows.forEach(function (r) {
+      var title = trackBase(r.trackName), key = plainKey(title);
+      if (seen[key] || out.length >= n) return;
+      seen[key] = 1;
+      var year = null;
+      rows.forEach(function (x) { var y = trackYear(x); if (y && plainKey(trackBase(x.trackName)) === key && (year === null || y < year)) year = y; });
+      out.push({ title: title, artist: artist, year: year });
+    });
+    return out;
+  }
+  /** The song in the list with this title by this artist, or null. */
+  function findInList(songs, title, artist) {
+    var key = plainKey(trackBase(title));
+    if (!key) return null;
+    for (var i = 0; i < (songs || []).length; i++) {
+      if (plainKey(trackBase(songs[i].title)) === key && sameArtist(songs[i].artist, artist)) return songs[i];
+    }
+    return null;
+  }
+  var RE_OTHER_CUT = /\blive\b|\bconcert\b|\bcover\b|\binstrumental\b|\bkaraoke\b|\bktv\b|\blyrics?\b|\breaction\b|\bremix\b|\bdj\b|\bdance\b|\btutorial\b|\bguitar\b|\bpiano\b|\bpreview\b|\bteaser\b|\bmaking\b|\bbehind\b|\bmedley\b|\bnightcore\b|\bslowed\b|sped\s*up|演唱會|現場|直播|彩排|翻唱|翻彈|改編|伴奏|卡拉|歌詞|舞蹈|教學|吉他|鋼琴|純音樂|試聽|預告|花絮|片段|合輯|串燒|抖音/i;
+  var RE_OWN_VIDEO = /official|官方|\bmv\b|music\s*video/i;
+  /** Text as YouTube's search sends it ("Rock &amp; Roll") back to plain characters. */
+  function decodeEntities(s) {
+    var named = { amp: '&', lt: '<', gt: '>', quot: '"', apos: "'" };
+    return String(s || '').replace(/&(#x[0-9a-f]+|#\d+|amp|lt|gt|quot|apos);/ig, function (whole, code) {
+      code = code.toLowerCase();
+      if (named[code]) return named[code];
+      var n = code.charAt(1) === 'x' ? parseInt(code.slice(2), 16) : parseInt(code.slice(1), 10);
+      return n > 0 && n < 0x110000 ? String.fromCodePoint(n) : whole;
+    });
+  }
+  function isArtistChannel(channel, artist) {
+    var c = plainKey(String(channel || '').replace(/official(\s*channel)?|官方(專屬)?頻道|官方|vevo\s*$|\s*-\s*topic\s*$/ig, ' ')), a = plainKey(artist);
+    return !!c && !!a && (c.indexOf(a) >= 0 || (a.indexOf(c) >= 0 && c.length * 2 >= a.length));
+  }
+  /**
+   * Among YouTube search results for "artist song", the video to play: one that names the song, names the singer
+   * or sits on the singer's own channel, and is not another cut of the song (live, cover, lyric video…).
+   * The one that looks most like the singer's official video wins; between equals, YouTube's own order.
+   * Null when there is none, so that a wrong video is never put in the list unseen.
+   */
+  function pickVideo(items, title, artist) {
+    var want = plainKey(title), who = plainKey(artist), best = null, bestScore = 0;
+    if (!want) return null;
+    (items || []).forEach(function (it) {
+      var id = it && it.id && it.id.videoId, sn = (it && it.snippet) || {};
+      if (!id || !RE_YT_ID.test(id)) return;
+      var name = squash(decodeEntities(sn.title)), channel = squash(decodeEntities(sn.channelTitle)), key = plainKey(name);
+      if (key.indexOf(want) < 0) return;
+      if (RE_OTHER_CUT.test(name) && !RE_OTHER_CUT.test(title)) return;
+      var own = isArtistChannel(channel, artist), names = !!who && key.indexOf(who) >= 0;
+      if (!own && !names) return;
+      var score = (own ? 3 : 0) + (names ? 2 : 0) + (RE_OWN_VIDEO.test(name) ? 1 : 0);
+      if (score > bestScore) { bestScore = score; best = { yt: id, title: name, channel: channel }; }
+    });
+    return best;
+  }
+  /** Why YouTube refused a search, from its own answer: 'quota', 'key', 'off' (the API is not switched on for the key), 'site' or 'other'. */
+  function searchProblem(status, body) {
+    var err = (body && body.error) || {}, said = [err.message || '', err.status || ''];
+    (err.errors || []).concat(err.details || []).forEach(function (e) { if (e && e.reason) said.push(e.reason); });
+    var all = said.join(' ');
+    if (/quota|rateLimit|RESOURCE_EXHAUSTED/i.test(all)) return 'quota';
+    if (/REFERRER|referer|IP_ADDRESS_BLOCKED/i.test(all)) return 'site';
+    if (/accessNotConfigured|SERVICE_DISABLED|has not been used|is disabled/i.test(all)) return 'off';
+    if (/keyInvalid|API_KEY_INVALID|API key not valid/i.test(all)) return 'key';
+    return 'other';
+  }
+  /** The decade box of the settings a song of this year falls under; '' when the year is not known. */
+  function eraKey(year) {
+    if (!year) return '';
+    return year <= 1999 ? 'era90' : year <= 2004 ? 'era00' : year <= 2009 ? 'eraA' : year <= 2014 ? 'eraB' : year <= 2020 ? 'eraC' : 'eraD';
+  }
+
   // ------------------------------------------------------------------ misc
   function fmtTime(sec) {
     sec = Math.max(0, Math.floor(sec || 0));
@@ -617,6 +701,11 @@
     pickCatalogueTrack: pickCatalogueTrack,
     findTrackInTitle: findTrackInTitle,
     songLine: songLine,
+    topSongs: topSongs,
+    findInList: findInList,
+    pickVideo: pickVideo,
+    searchProblem: searchProblem,
+    eraKey: eraKey,
     fmtTime: fmtTime,
     mulberry32: mulberry32,
     shuffle: shuffle,

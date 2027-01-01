@@ -128,6 +128,18 @@ YouTube 查不到、或不准在別的網站播放的影片不會加進去，會
 
 A bare YouTube link is enough: the console reads the video's own title through YouTube's oEmbed endpoint and asks the iTunes catalogue (Taiwan store) for the proper names and the year. Write `| title | artist | year` after the link to set them yourself or to correct a wrong guess. Songs you add are kept in this browser on this computer.
 
+### 加一位歌手 / Adding an artist
+
+同一個視窗往下，「加一位歌手」：寫歌手的名字，按「找最紅的 20 首」。名單來自 iTunes 音樂目錄（台灣區）的熱門排序。
+
+- 歌單裡已經有的歌會標出來，不用再加。
+- 其餘的每一首都要一支 YouTube 影片。沒有金鑰：每一列有「到 YouTube 找」的連結，把找到的影片連結貼回那一列。有金鑰：自動找，只收歌手自己的版本（翻唱、演唱會、歌詞版都不收），找不到的留給你貼。
+- 每一列都可以按「看一下」確認，不對就按「不是這支」。最後按「加入 N 首」。
+
+金鑰是你自己的 YouTube Data API v3 金鑰：免費，在 Google Cloud 建立一個專案、啟用 YouTube Data API v3、建立一把 API 金鑰，貼進「想讓它自動找影片」裡。每天可以搜尋 100 次。金鑰只存在這台電腦的這個瀏覽器裡，不會傳到大螢幕，也不會放進匯出的歌單。
+
+"Add an artist" in the same dialog lists the artist's 20 best-known songs from the iTunes catalogue (Taiwan store) and marks the ones already in the list. Each of the others needs a YouTube video: without a key, every row has a link to YouTube's search and a box to paste the video link into; with your own YouTube Data API v3 key (free, 100 searches a day) the console searches for you and takes only the singer's own cut, leaving the rest to paste. The key is kept in this browser only: it is not sent to the big screen and is not part of the exported list.
+
 內建歌單涵蓋 1990 到 2025 年。只想玩某個年代，就到後台「設定」→「出哪些歌」勾選：1990–1999、2000–2004、2005–2009、2010–2014、2015–2020、2021–2025。
 
 內建歌單在 `songs.js`，可以直接改。每首的欄位：`yt` 影片代碼、`title`、`artist`、`year`、`start`（從第幾秒開始播）、`lrc`（LRCLIB 的歌詞編號）、`sync`（`ok` 或 `check`）。

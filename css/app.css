@@ -371,5 +371,28 @@ dialog h3 { margin: 16px 0 6px; font-family: var(--display); font-weight: 900; f
 dialog h4 { margin: 10px 0 4px; font-size: 1em; font-weight: 900; }
 dialog ol, dialog ul { margin: 0; padding-left: 1.5em; display: grid; gap: 4px; }
 dialog p { margin: 6px 0; }
+/* 歌單管理：加一位歌手 */
+.ar-find { display: flex; gap: 8px; align-items: center; margin: 8px 0; }
+#host .ar-find input { flex: 1 1 12em; min-width: 0; width: auto; background: var(--night); border: 1px solid var(--rail); border-radius: 7px; padding: .5em .7em; }
+#host .ar-find button { flex: none; }
+.ar-others { color: var(--mute); font-size: .9em; }
+#host .ar-others button { margin-left: 6px; padding: .2em .6em; font-weight: 500; }
+dialog ol.ar-list { list-style: none; padding: 0; margin: 10px 0 0; gap: 0; max-height: 42vh; overflow: auto; border: 1px solid var(--rail); border-radius: 8px; }
+.ar-row { display: grid; grid-template-columns: minmax(7em, 1fr) minmax(0, 1.6fr); gap: 4px 12px; align-items: center; padding: 7px 10px; border-bottom: 1px solid rgba(106, 42, 47, .5); }
+.ar-row:last-child { border-bottom: 0; }
+.ar-song { display: flex; flex-wrap: wrap; gap: 2px 8px; align-items: baseline; min-width: 0; }
+.ar-song b { overflow-wrap: anywhere; }
+.ar-song span { color: var(--mute); font-size: .88em; font-variant-numeric: tabular-nums; }
+.ar-era { color: var(--danger); font-size: .82em; font-style: normal; }
+.ar-do { display: flex; flex-wrap: wrap; gap: 6px 10px; align-items: center; min-width: 0; font-size: .92em; }
+.ar-row[data-state="have"] .ar-do { color: var(--mute); }
+.ar-row[data-state="found"] .ar-tag { color: var(--gold); font-weight: 800; }
+.ar-do a, .ar-key a { color: var(--gold); text-underline-offset: 3px; }
+#host .ar-do input { flex: 1 1 9em; min-width: 0; width: auto; padding: .3em .55em; }
+#host .ar-do button { padding: .2em .6em; font-weight: 500; }
+.ar-vid { flex-basis: 100%; min-width: 0; color: var(--mute); font-size: .88em; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.ar-note { flex-basis: 100%; color: var(--danger); font-size: .88em; }
+.ar-key { margin-top: 14px; border-top: 1px solid var(--rail); padding-top: 10px; }
+.ar-key summary { cursor: pointer; font-weight: 800; color: var(--gold); }
 .keys { border-collapse: collapse; width: 100%; }
 .keys td { padding: 5px 8px; border-bottom: 1px solid rgba(106, 42, 47, .5); }

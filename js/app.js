@@ -289,15 +289,7 @@
       S.songsVer++;
       refreshCounts();
     }
-    function eraOk(s) {
-      if (!s.year) return true;
-      if (s.year <= 1999) return S.set.era90;
-      if (s.year <= 2004) return S.set.era00;
-      if (s.year <= 2009) return S.set.eraA;
-      if (s.year <= 2014) return S.set.eraB;
-      if (s.year <= 2020) return S.set.eraC;
-      return S.set.eraD;
-    }
+    function eraOk(s) { var box = C.eraKey(s.year); return !box || S.set[box]; }
     function eligible(s) { return s.on && !s.bad && eraOk(s) && (!S.set.onlySynced || s.sync === 'ok'); }
     function refreshCounts() { S.total = songs.filter(eligible).length; markDirty(); }
     function buildOrder() {
@@ -1724,6 +1716,188 @@
       if (!ids.length) return;
       lookupLinks(ids).then(function (res) { if (res.lines.length) send('songsAdd', { text: res.lines.join('\n') }); });
     }
+
+    // ------------------------------------------------------------ add an artist
+    // 歌單管理 → 加一位歌手. A music catalogue lists the artist's best-known songs; the ones already in the
+    // list are set aside; a video for each of the others comes from a YouTube search made with the host's own
+    // key, or from a link the host pastes. The key stays in this browser: it is not part of what the two
+    // windows send each other, nor of the exported list.
+    var KEY_STORE = 'ktv.ytkey.v1', AR_TOP = 20, AR_GAP = 250;
+    var AR_WHY = {
+      quota: '今天的 YouTube 搜尋次數用完了（每天 100 次）。剩下的可以一首一首貼連結，或明天再找。',
+      key: 'YouTube 不接受這把金鑰。到下面「想讓它自動找影片」把金鑰重新貼一次。',
+      off: '這把金鑰還沒有啟用 YouTube Data API v3。到 Google Cloud 把它啟用再試。',
+      site: '這把金鑰不允許在這個網址使用。到 Google Cloud 把這個網址加進金鑰的網站限制裡。',
+      other: 'YouTube 搜尋現在沒有回應。剩下的可以一首一首貼連結。',
+    };
+    var AR = { busy: false, id: 0, name: '', cands: [], rows: [], note: '', seen: '' };
+    var ar = { name: $('#arName'), msg: $('#arMsg'), others: $('#arOthers'), list: $('#arList'), actions: $('#arActions'), add: $('[data-ar="add"]'), find: $('[data-ar="find"]'), key: $('#arKey'), keyMsg: $('#arKeyMsg') };
+    function arBusy(on) { AR.busy = on; ar.find.disabled = on; }
+    function arIdle() { arBusy(false); }
+    /** What the list already holds for a row: the same song, or the very video found for it. */
+    function arHave(r) {
+      var same = C.findInList(H.songs, r.title, r.artist);
+      if (same) return { song: same, sameVideo: false };
+      for (var i = 0; r.yt && i < H.songs.length; i++) if (H.songs[i].yt === r.yt) return { song: H.songs[i], sameVideo: true };
+      return null;
+    }
+    function arStamp() { var set = (H.s && H.s.set) || {}; return H.songsVer + '|' + ['era90', 'era00', 'eraA', 'eraB', 'eraC', 'eraD'].map(function (k) { return set[k] === false ? 0 : 1; }).join(''); }
+    function arDraw() {
+      AR.seen = arStamp();
+      var have = 0, got = 0, need = 0, eraOff = 0, ready = 0;
+      var html = AR.rows.map(function (r, i) {
+        var held = arHave(r), state = held ? 'have' : r.yt ? 'found' : 'need', doing;
+        var boxOff = !!(r.year && H.s && H.s.set[C.eraKey(r.year)] === false);
+        if (boxOff) eraOff++;
+        if (held) {
+          have++;
+          doing = '<span class="ar-tag">' + (held.sameVideo ? '這支影片已經在歌單裡' : '歌單裡已經有' + (held.song.on === false ? '（目前停用）' : '')) + '</span>';
+        } else if (r.yt) {
+          got++; ready++;
+          doing = '<span class="ar-tag">找到影片</span><a class="ar-see" href="https://www.youtube.com/watch?v=' + esc(r.yt) + '" target="_blank" rel="noopener">看一下</a>' +
+            '<button type="button" data-ar="drop">不是這支</button>' + (r.vtitle ? '<span class="ar-vid">' + esc(r.vtitle) + '</span>' : '');
+        } else {
+          need++;
+          doing = r.searching ? '<span class="ar-tag">正在找影片…</span>'
+            : '<a class="ar-go" href="https://www.youtube.com/results?search_query=' + encodeURIComponent(r.artist + ' ' + r.title) + '" target="_blank" rel="noopener">到 YouTube 找</a>' +
+              '<input type="text" class="ar-link" placeholder="把影片連結貼在這裡" aria-label="' + esc(r.title) + ' 的影片連結" value="' + esc(r.typed || '') + '">' +
+              (r.note ? '<span class="ar-note">' + esc(r.note) + '</span>' : '');
+        }
+        return '<li class="ar-row" data-i="' + i + '" data-state="' + state + '"><span class="ar-song"><b>' + esc(r.title) + '</b><span>' + (r.year || '') + '</span>' +
+          (boxOff ? '<em class="ar-era">年代沒勾</em>' : '') + '</span><span class="ar-do">' + doing + '</span></li>';
+      }).join('');
+      // a redraw must not take the link box away from under the host's fingers
+      var at = document.activeElement, typing = at && at.classList && at.classList.contains('ar-link') && at.closest('.ar-row');
+      var where = typing ? [typing.dataset.i, at.selectionStart, at.selectionEnd] : null;
+      setHTML(ar.list, html);
+      if (where) {
+        var box = ar.list.querySelector('.ar-row[data-i="' + where[0] + '"] .ar-link');
+        if (box && box !== document.activeElement) { box.focus(); try { box.setSelectionRange(where[1], where[2]); } catch (e) { /* ignore */ } }
+      }
+      ar.list.hidden = !AR.rows.length;
+      ar.actions.hidden = !AR.rows.length;
+      ar.add.disabled = !ready;
+      setText(ar.add, '加入 ' + ready + ' 首');
+      var others = AR.cands.filter(function (c) { return c.artistId !== AR.id; }).slice(0, 4);
+      setHTML(ar.others, others.length ? '不是這位？' + others.map(function (c) {
+        return '<button type="button" data-ar="pick" data-id="' + esc(c.artistId) + '" title="' + esc(c.primaryGenreName || '') + '">' + esc(c.artistName) + '</button>';
+      }).join('') : '');
+      ar.others.hidden = !others.length;
+      if (!AR.rows.length) return;
+      var parts = [];
+      if (have) parts.push(have + ' 首歌單裡已經有');
+      if (got) parts.push(got + ' 首找到影片');
+      if (need) parts.push(need + ' 首還缺影片');
+      setText(ar.msg, AR.name + '：最紅的 ' + AR.rows.length + ' 首。' + parts.join('，') + '。' +
+        (eraOff ? '其中 ' + eraOff + ' 首的年代在「設定」裡沒有勾，加了也抽不到。' : '') + AR.note);
+    }
+    /** With the host's key, asks YouTube for each song that still needs a video; stops at the first refusal. */
+    function arSearchAll() {
+      var key = store.get(KEY_STORE, '');
+      var todo = key ? AR.rows.filter(function (r) { return !r.yt && !arHave(r); }) : [];
+      function step(k) {
+        if (k >= todo.length) { AR.note = ''; arDraw(); return null; }
+        var r = todo[k];
+        r.searching = true;
+        AR.note = '正在替第 ' + (k + 1) + '／' + todo.length + ' 首找影片…';
+        arDraw();
+        return fetch('https://www.googleapis.com/youtube/v3/search?part=snippet&type=video&videoEmbeddable=true&maxResults=8&q=' + encodeURIComponent(r.artist + ' ' + r.title) + '&key=' + encodeURIComponent(key))
+          .then(function (res) { return res.json().then(null, function () { return null; }).then(function (body) { return { ok: res.ok, status: res.status, body: body }; }); }, function () { return { ok: false, status: 0, body: null }; })
+          .then(function (ans) {
+            r.searching = false;
+            if (!ans.ok) { AR.note = AR_WHY[C.searchProblem(ans.status, ans.body)]; arDraw(); return null; }
+            var v = C.pickVideo(ans.body && ans.body.items, r.title, r.artist);
+            if (v) { r.yt = v.yt; r.vtitle = v.title + (v.channel ? '｜' + v.channel : ''); }
+            arDraw();
+            return wait(AR_GAP).then(function () { return step(k + 1); });
+          });
+      }
+      return Promise.resolve(step(0));
+    }
+    function arFind(pick) {
+      if (AR.busy) return;
+      var typed = ar.name.value.replace(/\s+/g, ' ').trim();
+      if (!pick && !typed) { setText(ar.msg, '先寫歌手的名字。'); return; }
+      arBusy(true);
+      AR.rows = []; AR.note = '';
+      if (!pick) AR.cands = [];
+      arDraw();
+      setText(ar.msg, '正在找「' + (pick ? pick.artistName : typed) + '」最紅的歌…');
+      var down = function () { setText(ar.msg, '音樂目錄現在連不上，等一下再試。'); return null; };
+      var chosen = pick ? Promise.resolve(pick) : getJson('https://itunes.apple.com/search?country=tw&media=music&entity=musicArtist&limit=6&term=' + encodeURIComponent(typed)).then(function (j) {
+        if (!j || !j.results) return down();
+        AR.cands = j.results.filter(function (c) { return c && c.artistId && c.artistName; });
+        if (!AR.cands.length) setText(ar.msg, '音樂目錄裡找不到「' + typed + '」。換個寫法試試，例如中文名或英文名。');
+        return AR.cands[0] || null;
+      });
+      chosen.then(function (artist) {
+        if (!artist) return null;
+        return getJson('https://itunes.apple.com/lookup?country=tw&entity=song&limit=60&id=' + encodeURIComponent(artist.artistId)).then(function (j) {
+          if (!j || !j.results) return down();
+          AR.id = artist.artistId;
+          AR.name = String(artist.artistName).replace(/\s+/g, ' ').trim();
+          AR.rows = C.topSongs(j.results, AR.name, AR_TOP).map(function (s) { return { title: s.title, artist: s.artist, year: s.year, yt: '', vtitle: '', note: '', typed: '', tried: '', searching: false }; });
+          arDraw();
+          if (!AR.rows.length) { setText(ar.msg, '音樂目錄裡沒有「' + AR.name + '」的歌。'); return null; }
+          return arSearchAll();
+        });
+      }).then(arIdle, arIdle);
+    }
+    /** A link the host pasted for a row: taken when YouTube knows the video and lets other sites play it. */
+    function arPaste(li, text) {
+      var r = li && AR.rows[Number(li.dataset.i)];
+      text = String(text || '').trim();
+      if (!r || r.yt || r.tried === text) return;
+      r.typed = text; r.tried = text;
+      var yt = C.parseYouTubeId(text);
+      if (!yt) { r.note = text ? '這不是 YouTube 影片的連結。' : ''; arDraw(); return; }
+      r.note = '正在確認這支影片…';
+      arDraw();
+      getJson('https://www.youtube.com/oembed?format=json&url=' + encodeURIComponent('https://www.youtube.com/watch?v=' + yt)).then(function (meta) {
+        if (r.tried !== text) return;   // the host has typed something else since
+        if (meta && meta.title) { r.yt = yt; r.vtitle = meta.title + (meta.author_name ? '｜' + meta.author_name : ''); r.note = ''; r.typed = ''; }
+        else r.note = 'YouTube 查不到這支影片，或它不允許在別的網站播放。';
+        arDraw();
+      });
+    }
+    function arKeySaid(said) {
+      var key = store.get(KEY_STORE, '');
+      setText(ar.keyMsg, said || (key ? '已記住金鑰（結尾是 …' + String(key).slice(-4) + '）。' : ''));
+    }
+    function arKeySave() {
+      var key = ar.key.value.trim();
+      if (!key) { arKeySaid('先把金鑰貼在框裡。'); return; }
+      if (!store.set(KEY_STORE, key)) { arKeySaid('這個瀏覽器不讓網頁存東西，金鑰記不住。'); return; }
+      ar.key.value = '';
+      arKeySaid();
+      if (AR.rows.length && !AR.busy) { arBusy(true); arSearchAll().then(arIdle, arIdle); }
+    }
+    document.addEventListener('click', function (e) {
+      var btn = e.target.closest('[data-ar]');
+      if (!btn) return;
+      var what = btn.dataset.ar, li = btn.closest('.ar-row'), r = li && AR.rows[Number(li.dataset.i)];
+      if (what === 'find') arFind();
+      else if (what === 'pick') AR.cands.forEach(function (c) { if (String(c.artistId) === btn.dataset.id) arFind(c); });
+      else if (what === 'drop' && r) { r.yt = ''; r.vtitle = ''; r.note = ''; r.tried = ''; arDraw(); }
+      else if (what === 'add') {
+        var lines = AR.rows.filter(function (x) { return x.yt && !arHave(x); }).map(function (x) { return C.songLine(x.yt, x); });
+        if (lines.length) send('songsAdd', { text: lines.join('\n') });
+      }
+      else if (what === 'keySave') arKeySave();
+      else if (what === 'keyClear') { store.del(KEY_STORE); ar.key.value = ''; arKeySaid('金鑰已清掉。'); }
+    });
+    // Enter in these boxes must act, not close the dialog they sit in
+    ar.name.addEventListener('keydown', function (e) { if (e.key === 'Enter') { e.preventDefault(); arFind(); } });
+    ar.key.addEventListener('keydown', function (e) { if (e.key === 'Enter') { e.preventDefault(); arKeySave(); } });
+    ar.list.addEventListener('keydown', function (e) { if (e.key === 'Enter' && e.target.classList.contains('ar-link')) { e.preventDefault(); arPaste(e.target.closest('.ar-row'), e.target.value); } });
+    ar.list.addEventListener('change', function (e) { if (e.target.classList.contains('ar-link')) arPaste(e.target.closest('.ar-row'), e.target.value); });
+    ar.list.addEventListener('paste', function (e) { var box = e.target; if (box.classList.contains('ar-link')) setTimeout(function () { if (box.isConnected) arPaste(box.closest('.ar-row'), box.value); }, 0); });
+    ar.list.addEventListener('input', function (e) {
+      var li = e.target.classList.contains('ar-link') && e.target.closest('.ar-row'), r = li && AR.rows[Number(li.dataset.i)];
+      if (r) r.typed = e.target.value;
+    });
+    arKeySaid();
+    setInterval(function () { if (AR.rows.length && AR.seen !== arStamp()) arDraw(); }, 400);   // the list or the decade boxes changed
 
     function exportSongs() {
       var rows = H.songs.map(function (s) { return { yt: s.yt, title: s.title, artist: s.artist, year: s.year, start: s.start || undefined, lrc: s.lrc || undefined, off: s.off || undefined, sync: s.sync || undefined }; });
