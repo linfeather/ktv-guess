@@ -1872,7 +1872,7 @@
       count: $('#arCount'), tools: $('#arTools'), seek: $('[data-ar="seek"]') };
     function arBusy(on) { AR.busy = on; ar.find.disabled = on; }
     function arIdle() { arBusy(false); arDraw(); }
-    function arCount() { return Number(ar.count.value) || 20; }
+    function arCount() { return Number(ar.count.value) || 5; }
     /** A song the host could add and has ticked. */
     function arWanted(r) { return r.on && !arHave(r); }
     /** A ticked song a YouTube search could still help: no video yet, and not looked for already. */
