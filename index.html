@@ -9,7 +9,7 @@
 <link href="https://fonts.googleapis.com/css2?family=Noto+Serif+TC:wght@900&display=swap" rel="stylesheet">
 <link href="https://fonts.googleapis.com/css2?family=Chiron+GoRound+TC:wght@500;800;900&display=swap" rel="stylesheet">
 <link href="https://fonts.googleapis.com/css2?family=Iansui&display=swap" rel="stylesheet">
-<link rel="stylesheet" href="css/app.css?v=9">
+<link rel="stylesheet" href="css/app.css?v=10">
 </head>
 <body data-view="stage" data-phase="lobby" data-cover="on" data-playing="0">
 <script>document.body.dataset.view = new URLSearchParams(location.search).get('view') === 'host' ? 'host' : 'stage';</script>
@@ -210,7 +210,7 @@
       <section class="h-panel">
         <h2>分數 <button data-cmd="scoresToggle" class="btn-mini" id="hScoresToggle">大螢幕顯示中</button></h2>
         <div id="hTeams"></div>
-        <p class="h-hint">每隊有三種求救，各一次。點隊伍旁的「三選一／兩個字／求救親友」就用掉並在大螢幕生效；點錯再點一下還回去。</p>
+        <p class="h-hint">每隊有三種求救，各一次。點隊伍旁的「三選一」或「求救親友」就用掉並在大螢幕生效；「兩個字」只記帳，要亮哪兩個字，在「這一題」那一排字上點。點錯再點一下還回去。</p>
         <div class="btnrow">
           <button data-cmd="teamAdd" class="btn-mini">加一隊</button>
           <button data-act="scoresReset" class="btn-mini">分數與求救歸零</button>
@@ -325,7 +325,8 @@
         <li>猜不出來給提示：<kbd>1</kbd> 年份、<kbd>2</kbd> 歌手、<kbd>3</kbd> 字數、<kbd>Q</kbd> 三選一。</li>
         <li><b>公布歌名</b> <kbd>R</kbd>：電視出現歌名和 MV，音樂繼續。</li>
         <li><b>出歌詞題</b> <kbd>L</kbd>：音樂唱到某一句前自動停，電視出現 ★ 和「共幾個字」。大家接唱。</li>
-        <li>求救：<kbd>Q</kbd> 三選一、<kbd>W</kbd> 提示兩個字、<kbd>E</kbd> 求救親友（倒數計時）。</li>
+        <li>求救：<kbd>Q</kbd> 三選一、<kbd>W</kbd> 提示兩個字、<kbd>E</kbd> 求救親友（倒數計時）。三選一的兩個錯選項，會挑字數和答案一樣、用字最像的句子。</li>
+        <li>想自己決定亮哪幾個字：出題後，後台「這一題」會把那一句排成一格一格，點哪個字，電視就亮哪個字，再點一次收回去。<kbd>W</kbd>、<kbd>H</kbd> 則是隨機亮。</li>
         <li><b>公布答案</b> <kbd>Enter</kbd>，答對的隊伍按 +1，再按 <kbd>空白鍵</kbd> 繼續播，或 <kbd>N</kbd> 下一首。</li>
       </ol>
       <p class="h-hint">最簡單的玩法：一直按右上角那顆黃色大按鈕，它永遠是「下一步」；要換歌就按紅色的「下一首」；答對的隊伍在右邊「分數」按 +1。上方那張黃色便條會告訴你現在該按什麼。</p>
@@ -335,7 +336,7 @@
         <tr><td>三選一 <kbd>Q</kbd></td><td>再按一次 <kbd>Q</kbd> 收起來。之後再按，還是同樣三個選項。</td></tr>
         <tr><td>求救親友 <kbd>E</kbd></td><td>再按一次 <kbd>E</kbd> 取消倒數。</td></tr>
         <tr><td>提示 <kbd>1</kbd> <kbd>2</kbd> <kbd>3</kbd></td><td>同一個鍵再按一次就收回。</td></tr>
-        <tr><td>兩個字 <kbd>W</kbd>、一個字 <kbd>H</kbd></td><td>按 <kbd>⌫</kbd>，亮起來的字會變回燈籠。</td></tr>
+        <tr><td>兩個字 <kbd>W</kbd>、一個字 <kbd>H</kbd>、自己點的字</td><td>按 <kbd>⌫</kbd>，亮起來的字會變回燈籠。自己點的字，再點一次也會收回去。</td></tr>
         <tr><td>公布歌名 <kbd>R</kbd></td><td>按 <kbd>⌫</kbd>，回到「？？？」。</td></tr>
         <tr><td>出歌詞題 <kbd>L</kbd> <kbd>K</kbd></td><td>按 <kbd>Esc</kbd> 取消這一題。</td></tr>
         <tr><td>公布答案 <kbd>Enter</kbd></td><td>按 <kbd>⌫</kbd>，回到題目。</td></tr>
@@ -397,8 +398,8 @@
   </dialog>
 </main>
 
-<script src="js/core.js?v=9"></script>
-<script src="songs.js?v=9"></script>
-<script src="js/app.js?v=9"></script>
+<script src="js/core.js?v=10"></script>
+<script src="songs.js?v=10"></script>
+<script src="js/app.js?v=10"></script>
 </body>
 </html>

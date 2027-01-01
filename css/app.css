@@ -284,6 +284,13 @@ body[data-view="host"] { font-size: 16px; line-height: 1.45; background: linear-
 #hChState { color: var(--mute); font-weight: 800; font-size: .93em; }
 #hCh { font-size: 1.5em; font-weight: 900; min-height: 1.5em; margin: 4px 0; color: var(--gold); word-break: break-all; }
 #hCh small { font-size: .6em; color: var(--mute); margin-left: .6em; font-weight: 500; }
+/* the line of a question, one tile per character: dark while the big screen hides it, lit once the host has chosen it */
+#hCh .picks { display: inline-flex; flex-wrap: wrap; gap: .22em; vertical-align: middle; }
+#hCh .picks .gap { width: .45em; }
+#hCh .pk-note { display: block; margin: .55em 0 0; }
+#host #hCh .pk { min-width: 1.75em; padding: .12em .3em; font-size: 1em; font-weight: 900; line-height: 1.35; color: var(--gold); background: var(--soot); border: 1px solid var(--rail); }
+#host #hCh .pk.on { color: var(--ink); background: var(--gold); border-color: var(--gold); }
+#host #hCh .pk:focus-visible { outline: 2px solid var(--cream); outline-offset: 2px; }
 .h-manual { display: flex; gap: 8px; }
 #host input[type="text"], #host input[type="search"], #host input[type="number"], #host textarea { background: var(--night); border: 1px solid var(--rail); border-radius: 7px; padding: .5em .7em; width: 100%; }
 #host input::placeholder, #host textarea::placeholder { color: #a8777a; }

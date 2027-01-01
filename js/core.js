@@ -455,65 +455,97 @@
     return { options: options, answer: options.indexOf(answer) };
   }
 
+  /** The countable units of a text, lower-cased: one per Chinese character, one per Latin word. */
+  function unitsOf(text) {
+    return tokenize(text).filter(function (t) { return t.k === 'u'; }).map(function (t) { return String(t.s).toLowerCase(); });
+  }
+
   /**
-   * 三選一 for a lyric question: the real line and two other sung lines of the same song,
-   * as close to it in length as the song offers. The line just sung and repeats of the
-   * answer are never offered. Returns { options: [3 texts], answer: index }, or null
-   * when the song has too few different lines.
+   * How alike two lines are, from 0 (nothing in common) to 1 (the same words). Words in the same
+   * places count most, then runs of two words, then words shared anywhere.
+   */
+  function likeness(a, b) {
+    var x = unitsOf(a), y = unitsOf(b);
+    if (!x.length || !y.length) return 0;
+    var longer = Math.max(x.length, y.length), inPlace = 0, k;
+    for (k = 0; k < Math.min(x.length, y.length); k++) { if (x[k] === y[k]) inPlace++; }
+    var tally = function (list) { var m = {}; list.forEach(function (u) { m[u] = (m[u] || 0) + 1; }); return m; };
+    var shared = function (p, q) { var n = 0; Object.keys(p).forEach(function (u) { if (q[u]) n += Math.min(p[u], q[u]); }); return n; };
+    var pairs = function (list) { var out = []; for (var i = 0; i + 1 < list.length; i++) out.push(list[i] + '\u0001' + list[i + 1]); return out; };
+    var px = pairs(x), py = pairs(y);
+    var runs = px.length && py.length ? 2 * shared(tally(px), tally(py)) / (px.length + py.length) : inPlace / longer;
+    return 0.4 * (inPlace / longer) + 0.3 * runs + 0.3 * (shared(tally(x), tally(y)) / longer);
+  }
+
+  /**
+   * 三選一 for a lyric question: the real line and the two other sung lines of the same song
+   * that are hardest to tell from it: of the answer's length when the song has any (the
+   * lanterns give the length away), and among those the ones worded most like it.
+   * Never offered: repeats of the answer, the line just sung, and a line that follows the
+   * same words elsewhere in the song, since after hearing them both would be right.
+   * Returns { options: [3 texts], answer: index }, or null when the song has too few
+   * different lines.
    */
   function pickChoices(lines, idx, rng) {
     var target = lines[idx];
     if (!target) return null;
-    var prev = -1, k;
-    for (k = idx - 1; k >= 0; k--) { if (lines[k].kind === 'lyric') { prev = k; break; } }
-    var seen = {};
-    seen[plainKey(target.text)] = 1;
-    var pool = [];
+    var lyricBefore = function (i) { for (var k = i - 1; k >= 0; k--) { if (lines[k].kind === 'lyric') return k; } return -1; };
+    var prev = lyricBefore(idx);
+    var lead = prev >= 0 ? plainKey(lines[prev].text) : '';
+    var answerKey = plainKey(target.text);
+    var byKey = {}, pool = [];
     lines.forEach(function (l, i) {
       if (i === idx || l.kind !== 'lyric') return;
       var key = plainKey(l.text);
-      if (!key || seen[key]) return;
-      seen[key] = 1;
-      pool.push({ text: l.text, d: Math.abs((l.n || 0) - (target.n || 0)), prev: i === prev });
+      if (!key || key === answerKey) return;
+      var item = byKey[key];
+      if (!item) {
+        item = byKey[key] = { text: l.text, at: i, d: Math.abs((l.n || 0) - (target.n || 0)), like: likeness(l.text, target.text), sung: key === lead, twin: false };
+        pool.push(item);
+      }
+      var before = lyricBefore(i);
+      if (lead && before >= 0 && plainKey(lines[before].text) === lead) item.twin = true;
     });
-    var usable = pool.filter(function (p) { return !p.prev; });
-    if (usable.length < 2) usable = pool;   // a very short song: better the line just sung than no question
+    var usable = pool.filter(function (p) { return !p.sung && !p.twin; });
+    if (usable.length < 2) usable = pool.filter(function (p) { return !p.sung; });   // better a line that could also follow than no question
+    if (usable.length < 2) usable = pool;                                             // a very short song: better the line just sung
     if (usable.length < 2) return null;
-    usable.sort(function (a, b) { return a.d - b.d; });
-    var cut = usable[1].d;
-    var close = usable.filter(function (p) { return p.d <= cut; });
-    var others = shuffle(close, rng).slice(0, 2).map(function (p) { return p.text; });
-    return mixIn(target.text, others, rng);
+    usable.sort(function (a, b) { return a.d - b.d || b.like - a.like || a.at - b.at; });
+    return mixIn(target.text, [usable[0].text, usable[1].text], rng);
   }
 
   /**
-   * 三選一 for the title round: the real title and two other titles from the song list,
-   * by the same artist when there are any, otherwise from the nearest years.
+   * 三選一 for the title round: the real title and the two titles from the song list that are
+   * hardest to tell from it. A title scores for being by the same artist, for having the
+   * answer's length, for sharing its characters, for coming from nearby years and for being
+   * in the same script; a little chance keeps the same song from always drawing the same pair.
    * Returns { options: [3 titles], answer: index }, or null when the list is too small.
    */
   function pickTitleChoices(songs, idx, rng) {
     var target = songs[idx];
     if (!target) return null;
-    var seen = {};
-    seen[plainKey(target.title)] = 1;
-    var same = [], rest = [];
+    rng = rng || Math.random;
+    var latin = function (t) { return /^[\u0000-\u024f]+$/.test(String(t || '')); };
+    var answerKey = plainKey(target.title), len = unitsOf(target.title).length, script = latin(target.title);
+    var byKey = {}, pool = [];
     songs.forEach(function (s, i) {
       if (i === idx) return;
       var key = plainKey(s.title);
-      if (!key || seen[key]) return;
-      seen[key] = 1;
-      var item = { title: s.title, d: target.year && s.year ? Math.abs(s.year - target.year) : 99 };
-      if (s.artist && s.artist === target.artist) same.push(item); else rest.push(item);
+      if (!key || key === answerKey) return;
+      var years = target.year && s.year ? Math.abs(s.year - target.year) : 99;
+      var score = (s.artist && s.artist === target.artist ? 3 : 0)
+        + (unitsOf(s.title).length === len ? 2.5 : 0)
+        + 3 * likeness(s.title, target.title)
+        + 1.5 * Math.max(0, 1 - years / 8)
+        + (latin(s.title) === script ? 1 : 0);
+      var item = byKey[key];
+      if (!item) { item = byKey[key] = { title: s.title, score: score }; pool.push(item); }
+      else if (score > item.score) item.score = score;   // the same title by two artists: judged by the closer one
     });
-    var picks = shuffle(same, rng).slice(0, 2);
-    var need = 2 - picks.length;
-    if (need > 0) {
-      var near = rest.filter(function (p) { return p.d <= 3; });
-      if (near.length < need) near = rest.slice().sort(function (a, b) { return a.d - b.d; }).slice(0, need);
-      picks = picks.concat(shuffle(near, rng).slice(0, need));
-    }
-    if (picks.length < 2) return null;
-    return mixIn(target.title, picks.map(function (p) { return p.title; }), rng);
+    if (pool.length < 2) return null;
+    pool.forEach(function (p) { p.score += 0.4 * rng(); });
+    pool.sort(function (a, b) { return b.score - a.score; });
+    return mixIn(target.title, [pool[0].title, pool[1].title], rng);
   }
 
   var SIMP_ONLY ='们这说爱时会对没来还让过样开见离个为么难听谁边远亲岁泪梦飞风云电话认识总应该双欢乐声张长门问间关东车马鸟鱼书画学习当处实现发头几后给请谢记忆题热场机变带红绿蓝丽单纯灯轻静惯坚强终于';
@@ -555,6 +587,7 @@
     jukeOrder: jukeOrder,
     pickChoices: pickChoices,
     pickTitleChoices: pickTitleChoices,
+    likeness: likeness,
     looksSimplified: looksSimplified,
   };
 });
